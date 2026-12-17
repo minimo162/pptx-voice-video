@@ -37,6 +37,7 @@
   img:not([src]) { visibility: hidden; }
   [hidden] { display: none !important; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
   /* ---------- 声のモチーフ（波形4本） ---------- */
   .wave {
@@ -63,6 +64,7 @@
     .boot .wave i,
     .busy .busy-wave i,
     .playing #play .wave i,
+    #done .wave i,
     .playing .slide-item.active .wave:not(.flat) i { animation: wave .52s ease-in-out infinite alternate; }
   }
 
@@ -84,7 +86,7 @@
   .btn-tonal:enabled:hover { background: #d5def0; }
   .btn-export { height: 44px; padding: 0 20px; border-color: transparent; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
   .btn-export:enabled:hover { background: #223f77; }
-  input {
+  input:not([type=range]) {
     height: 36px;
     min-width: 0;
     padding: 0 12px;
@@ -132,15 +134,16 @@
   .top-actions { display: flex; gap: 8px; flex: none; }
   .stale #reload:enabled { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 
-  .workspace { display: grid; grid-template-columns: 192px minmax(0, 1fr); min-height: 0; }
+  .workspace { display: grid; grid-template-columns: clamp(160px, 15vw, 192px) minmax(0, 1fr); min-height: 0; }
 
   .rail {
     display: flex;
     flex-direction: column;
     gap: 4px;
     min-height: 0;
-    padding: 8px 8px calc(8px + var(--lift));
+    padding: 8px 0 calc(8px + var(--lift)) 8px;
     overflow: auto;
+    scrollbar-gutter: stable;   /* 枚数が増えてスクロールバーが出ても、サムネイルを動かさない */
     background: var(--sunken);
     border-right: 1px solid var(--line);
   }
@@ -172,11 +175,12 @@
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
   }
-  .voice { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-3); }
+  .voice { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 400; color: var(--ink-2); }
+  .voice .wave { --u: .75px; }
   .slide-item.active { background: var(--paper); }
   .slide-item.active .thumb-mini { outline: 2px solid var(--accent); }
   .slide-item.active .slide-foot { color: var(--ink); font-weight: 600; }
-  .slide-item.active .voice { color: var(--accent); font-weight: 400; }
+  .slide-item.active .voice { color: var(--accent); }
 
   .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-bottom: var(--lift); overflow: auto; }
   .desk { display: flex; flex-direction: column; flex: 1 0 400px; min-height: 0; background: var(--paper); }
@@ -209,8 +213,10 @@
     align-items: center;
     gap: 8px;
     flex: none;
+    justify-content: center;
+    width: 96px;
     height: 40px;
-    padding: 0 16px 0 14px;
+    padding: 0 4px 0 0;
     border-color: transparent;
     background: var(--ink);
     color: var(--paper);
@@ -223,14 +229,43 @@
   #play .wave { display: none; }
   .playing #play svg { display: none; }
   .playing #play .wave { display: inline-flex; }
-  audio { flex: 1; width: 100%; min-width: 0; height: 36px; }
+  #seek {
+    --p: 0%;
+    flex: 1;
+    min-width: 48px;
+    max-width: 360px;
+    height: 36px;               /* 掴む受け皿は高く、見た目の線は細く */
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    appearance: none;
+    cursor: pointer;
+  }
+  #seek::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--accent) var(--p), var(--line) var(--p));
+  }
+  #seek::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  #seek:disabled { cursor: default; opacity: 1; }
+  #seek:disabled::-webkit-slider-thumb { visibility: hidden; }
+  #time { flex: none; min-width: 5.5em; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .credit { font-size: 12px; color: var(--ink-3); }
 
   /* ノート（読み上げ原稿） */
   .script { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 200px; padding: 16px 24px 0; }
   .script-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; padding-bottom: 8px; }
   h2 { font-size: 14px; font-weight: 700; }
-  h2 small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ink-2); }
+  h2 small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
   .tip { font-size: 12px; color: var(--ink-3); }
   .script:has(#note.silent) .tip { visibility: hidden; }
   #hits { margin-left: auto; font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -240,6 +275,7 @@
     max-width: 46em;
     padding: 4px 0 24px;
     overflow: auto;
+    scrollbar-gutter: stable;
     font: 17px/2.2 var(--read);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -292,7 +328,8 @@
   /* 全体よみかえ辞書 */
   .dict { flex: none; min-width: 0; padding: 16px 16px 12px; border-top: 1px solid var(--line); }
   #edit { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
-  #edit input { flex: 1 1 96px; }
+  #edit input { flex: 1 1 72px; }
+  #edit:has(#cancel:not([hidden])) input { flex-basis: 40%; }
   #cancel { order: 1; margin-left: auto; }
   #save { order: 2; }
   #edit:has(#cancel[hidden]) #save { margin-left: auto; }
@@ -301,7 +338,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-items: center;
-    gap: 4px;
+    gap: 0;
     min-height: 44px;
     padding: 4px 0;
     border-top: 1px solid var(--line);
@@ -311,9 +348,10 @@
   .pair b { font-weight: 600; }
   .pair span { font-size: 13px; color: var(--accent); }
   .pair span::before { content: "→ "; color: var(--ink-3); }
-  .count { min-width: 4em; padding-right: 8px; text-align: right; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .count { min-width: 4em; padding: 0 4px 0 8px; text-align: right; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .count.zero { color: var(--ink-3); }
-  .entry button { height: 32px; padding: 0 8px; font-size: 12px; }
+  .entry button { height: 36px; padding: 0 8px; border-color: transparent; font-size: 12px; color: var(--ink-2); }
+  .entry button:enabled:hover { color: var(--ink); }
   .none { padding: 12px 0; text-wrap: pretty; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.7; color: var(--ink-2); }
 
   /* 話速・状態・書き出し */
@@ -334,13 +372,14 @@
   .state { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: var(--ink-2); }
   .busy-wave { visibility: hidden; }
   .busy .busy-wave { visibility: visible; }
+  .busy #status { color: var(--ink); }
   #status { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
   #status.warn { display: none; }
   .export-group { display: flex; align-items: center; gap: 12px; flex: none; }
-  .spec { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .spec { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* エラー・資料更新の知らせ：ドックの上に重ね、画面を押し下げない */
-  #warning {
+  .notice {
     position: fixed;
     z-index: 3;
     left: 0;
@@ -352,34 +391,52 @@
     max-height: 40vh;
     padding: 12px 16px 12px 20px;
     overflow: auto;
+  }
+  #warning {
     border-top: 1px solid #e3b99f;
     border-left: 4px solid var(--warn);
     background: var(--warn-bg);
     color: var(--warn);
     font-weight: 600;
   }
+  /* 書き出し完了：できた動画の場所と、次の一手 */
+  #done {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    border-top: 1px solid var(--line-strong);
+    border-left: 4px solid var(--accent);
+    background: var(--paper);
+    box-shadow: 0 -6px 20px rgba(34, 38, 45, .08);
+  }
+  #done .wave { color: var(--accent); }
+  #done .wave i { animation-iteration-count: 6; }
+  .done-text { flex: 1 1 280px; min-width: 0; line-height: 1.5; }
+  .done-text strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
+  #done-folder { display: block; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .done-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+  #copy { min-width: 9em; }
   #warning-text { flex: 1; min-width: 0; padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   #warning-close { flex: none; height: 32px; border-color: currentColor; font-size: 12px; font-weight: 600; }
   #warning-close:enabled:hover { background: rgba(154, 58, 20, .1); }
   @media (min-width: 781px) {
-    .app:has(#warning:not([hidden])) { --lift: var(--warn-h, 72px); }
+    .app:has(.notice:not([hidden])) { --lift: var(--warn-h, 72px); }
   }
 
   /* ---------- 広い画面：辞書を右のインスペクタへ ---------- */
-  @media (min-width: 1100px) {
-    .stage { display: grid; grid-template-columns: minmax(0, 1fr) 320px; overflow: visible; }
+  @media (min-width: 960px) {
+    .stage { display: grid; grid-template-columns: minmax(0, 1fr) clamp(264px, 25vw, 320px); overflow: visible; }
     .stage { padding-bottom: 0; }
     .desk { overflow: auto; }
     #note { padding-bottom: calc(24px + var(--lift)); }
     #rules { padding-bottom: var(--lift); }
     .dict { display: flex; flex-direction: column; min-height: 0; border-top: 0; border-left: 1px solid var(--line); }
     #edit { flex: none; }
-    #edit input { flex-basis: 40%; }
     #rules { flex: 1; max-height: none; min-height: 0; }
   }
 
   /* ---------- 中くらいの画面：辞書を2列にして見える件数を保つ ---------- */
-  @media (min-width: 781px) and (max-width: 1099px) {
+  @media (min-width: 781px) and (max-width: 959px) {
     #rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-content: start; }
     .none { grid-column: 1 / -1; }
   }
@@ -393,7 +450,7 @@
     .desk { flex-basis: 340px; }
     #rules { max-height: 96px; }
   }
-  @media (min-width: 1100px) and (max-height: 760px) {
+  @media (min-width: 960px) and (max-height: 760px) {
     #rules { max-height: none; }
   }
 
@@ -404,7 +461,7 @@
     .brand { flex-basis: 100%; }
     .top-actions { margin-left: auto; }
     .workspace { display: block; }
-    .rail { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); }
+    .rail { flex-direction: row; padding: 8px; overflow: scroll hidden; scrollbar-gutter: auto; border-right: 0; border-bottom: 1px solid var(--line); }
     .slide-item { width: 132px; }
     .stage, .desk { display: block; overflow: visible; }
     .now { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
@@ -417,7 +474,7 @@
     .state { order: 3; flex-basis: 100%; }
     #status { white-space: normal; overflow-wrap: anywhere; }
     .export-group { margin-left: auto; }
-    #warning { position: sticky; bottom: 0; }   /* 流れの中に置き、最下部では何も隠さない */
+    .notice { position: sticky; bottom: 0; }   /* 流れの中に置き、最下部では何も隠さない */
     .busy-wave { display: none; }
     .busy .busy-wave { display: inline-flex; }
   }
@@ -438,7 +495,7 @@
   .empty .workspace { display: block; }
   .empty .stage { display: block; max-width: 688px; margin: 0 auto; padding: 14vh 24px calc(48px + var(--lift)); overflow: visible; }
   .empty .desk { display: block; background: none; overflow: visible; }
-  .empty #warning { bottom: 0; }
+  .empty .notice { bottom: 0; }
   #welcome .wave { --u: 3px; color: var(--accent); }
   #welcome h1 { margin-top: 24px; font-size: clamp(24px, 4.4vw, 32px); font-weight: 700; line-height: 1.35; letter-spacing: .02em; text-wrap: balance; }
   .lead { margin-top: 12px; font-size: 16px; line-height: 1.8; color: var(--ink-2); text-wrap: pretty; }
@@ -452,7 +509,8 @@
 </style>
 <script>
 const token=location.hash.slice(1)
-let state, selected=0, editing=-1, pending=false, speed, sound
+let state, selected=0, editing=-1, pending=false, speed, sound, exported
+const measured=new Map()
 const shifts=[]
 new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)shifts.push(e.value)}).observe({type:'layout-shift',buffered:true})
 </script>
@@ -487,16 +545,18 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
           <div class="audition">
             <div id="number"></div>
             <div class="play-bar">
-              <button id="play"><span class="glyph" aria-hidden="true"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 .6v10.8a.6.6 0 0 0 .9.5l8.6-5.4a.6.6 0 0 0 0-1L1.9.1a.6.6 0 0 0-.9.5z"/></svg><span class="wave"><i></i><i></i><i></i><i></i></span></span>試聴</button>
-              <audio id="player" controls></audio>
+              <button id="play"><span class="glyph" aria-hidden="true"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 .6v10.8a.6.6 0 0 0 .9.5l8.6-5.4a.6.6 0 0 0 0-1L1.9.1a.6.6 0 0 0-.9.5z"/></svg><span class="wave"><i></i><i></i><i></i><i></i></span></span><span id="play-label">試聴</span></button>
+              <input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置" disabled>
+              <span id="time"></span>
+              <audio id="player" hidden></audio>
             </div>
             <div class="credit">VOICEVOX:冥鳴ひまり</div>
           </div>
         </div>
         <section class="script">
           <div class="script-head">
-            <h2>ノート<small>読み替え適用プレビュー</small></h2>
-            <span class="tip">文字をドラッグで選ぶと、その場で読みを登録できます</span>
+            <h2>ノート</h2>
+            <span class="tip">読みが気になる語は、ドラッグで選ぶとその場で直せます</span>
             <span id="hits"></span>
           </div>
           <div id="note"></div>
@@ -509,10 +569,10 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
         </section>
       </div>
       <section class="dict">
-        <h2>全体よみかえ辞書<small>全スライドに一括適用</small></h2>
+        <h2>よみかえ辞書<small>全スライド共通</small></h2>
         <form id="edit">
-          <input required id="word" aria-label="単語" placeholder="単語">
-          <input required id="reading" aria-label="読み方" placeholder="読み方">
+          <input required pattern=".*\S.*" id="word" aria-label="単語" placeholder="単語">
+          <input required pattern=".*\S.*" id="reading" aria-label="読み方" placeholder="読み方">
           <button class="btn-tonal" id="save">追加</button>
           <button type="button" id="cancel" hidden>取消</button>
         </form>
@@ -520,11 +580,16 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
       </section>
     </main>
   </div>
-  <div role="alert" id="warning" hidden><span id="warning-text"></span><button type="button" id="warning-close" aria-label="知らせを閉じる">閉じる</button></div>
+  <div role="status" id="done" class="notice" hidden>
+    <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <div class="done-text"><strong id="done-name"></strong><span id="done-folder"></span></div>
+    <div class="done-actions"><button type="button" class="btn-tonal" id="reveal">フォルダを開く</button><button type="button" id="copy">場所をコピー</button><button type="button" id="done-close">閉じる</button></div>
+  </div>
+  <div role="alert" class="notice" id="warning" hidden><span id="warning-text"></span><button type="button" id="warning-close" aria-label="知らせを閉じる">閉じる</button></div>
   <footer class="dock">
     <div class="speed-group">話速<div class="seg"></div></div>
     <div class="state"><span class="wave busy-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div role="status" id="status"></div></div>
-    <div class="export-group"><span class="spec">1080p・30fps</span><button class="btn-export" id="export">MP4動画を書き出す</button></div>
+    <div class="export-group"><span class="spec" id="spec"></span><button class="btn-export" id="export">MP4動画を書き出す</button></div>
   </footer>
 </div>
 <script>
@@ -555,6 +620,7 @@ function notify(text,warn=false){
   $('hint').textContent=warn?'':text
   $('warning').hidden=!warn
   $('warning-text').textContent=warn?text:''
+  if(warn)$('done').hidden=true
   if(warn)$('warning').scrollIntoView({block:'nearest'})
 }
 function resetAudio(){
@@ -563,6 +629,54 @@ function resetAudio(){
   $('player').load()
   if(sound)URL.revokeObjectURL(sound)
   sound=null
+  paint()
+}
+// ---- 長さの目安：聞く前は文字から見積もり、試聴した後は実測に置き換える
+function estimate(row){
+  if(!row.note)return 3
+  const real=measured.get(row.id+'|'+speed+'|'+row.yomi.text)
+  if(real)return real+.8
+  let talk=0,rest=0
+  for(const ch of row.yomi.text.replace(/\n(?:[^\S\n]*\n)+/g,'\0')){
+    if(ch==='\0')rest+=.7
+    else if(/[ゃゅょぁぃぅぇぉャュョァィゥェォ]/.test(ch))talk+=.03
+    else if(/[ぁ-ゖァ-ヺー]/.test(ch))talk+=.105
+    else if(/[々〆㐀-鿿]/.test(ch))talk+=.24
+    else if(/[0-9０-９]/.test(ch))talk+=.22
+    else if(/[A-Za-zＡ-Ｚａ-ｚ]/.test(ch))talk+=.14
+    else if(/[、，,]/.test(ch))talk+=.25
+    else if(/[。．！？!?\n]/.test(ch))talk+=.4
+  }
+  return talk/speed+rest+.8
+}
+function about(seconds){
+  const s=Math.max(1,Math.round(seconds))
+  return s<60?'約'+s+'秒':'約'+Math.floor(s/60)+'分'+(s%60?s%60+'秒':'')
+}
+function clock(seconds){
+  const s=Math.floor(seconds)
+  return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+}
+function timings(){
+  if(!state)return
+  let total=0
+  for(const [i,row] of state.slides.entries()){
+    const t=estimate(row),label=$('rail').children[i]?.querySelector('.secs')
+    total+=t
+    if(label)label.textContent=row.note?about(t-.8):'無音 3秒'
+  }
+  $('spec').textContent=state.slides.length?about(total>90?Math.round(total/5)*5:total)+'の動画・1080p':''
+  paint()
+}
+function paint(){
+  const p=$('player'),row=state?.slides[selected]
+  const d=sound&&isFinite(p.duration)?p.duration:0
+  const at=d?Math.min(1,p.currentTime/d):0
+  $('seek').value=at*1000
+  $('seek').style.setProperty('--p',at*100+'%')
+  $('seek').disabled=!d||pending||!!state?.busy
+  $('seek').style.visibility=row&&!row.note?'hidden':''
+  $('time').textContent=d?clock(p.currentTime)+' / '+clock(d):row?row.note?about(estimate(row)-.8):'無音 3秒':''
 }
 function controls(){
   const locked=pending||state.busy
@@ -570,6 +684,7 @@ function controls(){
   $('play').disabled=locked||!state.slides[selected]?.note
   $('reload').disabled=locked||!state.name
   $('export').disabled=locked||!state.name||state.changed
+  $('seek').disabled=locked||!sound
   document.body.classList.toggle('busy',!!locked)
   document.body.classList.toggle('stale',!!state.changed)
 }
@@ -580,7 +695,17 @@ function fitRuby(){
   }
 }
 new ResizeObserver(fitRuby).observe($('note'))
-new ResizeObserver(()=>{if(!$('warning').hidden)$('warning').parentElement.style.setProperty('--warn-h',$('warning').offsetHeight+'px')}).observe($('warning'))
+for(const id of ['warning','done'])
+  new ResizeObserver(()=>{if(!$(id).hidden)$(id).parentElement.style.setProperty('--warn-h',$(id).offsetHeight+'px')}).observe($(id))
+$('done-close').onclick=()=>{$('done').hidden=true}
+$('reveal').onclick=()=>action('reveal')
+$('copy').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(exported)
+    $('copy').textContent='コピーしました'
+    setTimeout(()=>{$('copy').textContent='場所をコピー'},1600)
+  }catch(e){notify('コピーできませんでした。下の場所を手で選んでコピーしてください。\n'+exported,true)}
+}
 $('warning-close').onclick=()=>{
   $('warning').hidden=true
   $('status').classList.remove('warn')
@@ -603,7 +728,7 @@ function select(i){
   $('hits').textContent=''
   if(row){
     $('preview').src=$('rail').children[i].querySelector('img').src
-    $('hits').textContent='よみかえ '+row.yomi.hits+'箇所'
+    if(row.yomi.hits)$('hits').textContent='よみかえ '+row.yomi.hits+'箇所'
     if(!row.note){
       const head=node('strong','このスライドは3秒間無音です')
       head.prepend(wave('flat'))
@@ -667,29 +792,33 @@ function dictionary(){
 async function render(next){
   const reload=next.version!==state?.version
   state=next
+  if(reload)$('done').hidden=true
   document.body.classList.toggle('empty',!state.slides.length)
   $('title').textContent=$('title').title=state.name||'ファイル未選択'
   $('meta').textContent=state.name?'全'+state.slides.length+'枚':''
   if(reload){
-    for(const img of $('rail').querySelectorAll('img'))URL.revokeObjectURL(img.src)
-    $('rail').replaceChildren()
+    // 新しいサムネイルが揃ってから一度に差し替え、読み直し中に画面を動かさない
+    const old=[...$('rail').querySelectorAll('img')].map(img=>img.src),items=[]
     selected=Math.min(selected,Math.max(0,state.slides.length-1))
     for(const [i,row] of state.slides.entries()){
       const b=node('button','','slide-item')
       const img=node('img','','thumb-mini')
       const foot=node('span','','slide-foot')
-      const voice=node('span',row.note?'':'無音','voice')
+      const voice=node('span','','voice')
       img.alt='スライド '+(i+1)
       img.src=await api(row.png)
-      voice.prepend(wave(row.note?'':'flat'))
+      voice.append(wave(row.note?'':'flat'),node('span','','secs'))
       foot.append(node('span',i+1),voice)
       b.append(img,foot)
-      b.onclick=()=>select(i)
-      $('rail').append(b)
+      b.onclick=()=>{select(i);if($('warning').hidden)notify('')}
+      items.push(b)
     }
+    $('rail').replaceChildren(...items)
+    for(const url of old)URL.revokeObjectURL(url)
   }
   dictionary()
   select(selected)
+  timings()
   notify(state.error||(state.changed?'資料が更新されました。再読込してください。':state.message),!!state.error||state.changed)
 }
 async function action(route,body={}){
@@ -699,9 +828,18 @@ async function action(route,body={}){
   resetAudio()
   notify('処理しています…')
   try{
+    if(route==='export')$('done').hidden=true
     const next=await api(route,{...body,speed})
     await render(next)
     if(!next.error&&route==='dict')edit(-1)
+    if(!next.error&&route==='export'){
+      exported=next.output
+      const cut=exported.lastIndexOf('\\')
+      $('done-name').textContent=exported.slice(cut+1)+' を書き出しました'
+      $('done-folder').textContent=exported.slice(0,cut)
+      $('done').hidden=false
+      notify('書き出しました')
+    }
     if(!next.error&&route==='audio'){
       sound=await api(next.audio)
       $('player').src=sound
@@ -712,8 +850,10 @@ async function action(route,body={}){
 }
 $('edit').onsubmit=e=>{
   e.preventDefault()
-  const rules=state.rules.slice()
-  rules[editing<0?rules.length:editing]={word:$('word').value.trim(),reading:$('reading').value.trim()}
+  const rules=state.rules.slice(),word=$('word').value.trim()
+  // 登録済みの語をもう一度足したときは、エラーにせず読みを更新する
+  const same=rules.findIndex(r=>r.word===word)
+  rules[editing>=0?editing:same>=0?same:rules.length]={word,reading:$('reading').value.trim()}
   action('dict',{rules})
 }
 $('cancel').onclick=()=>edit(-1)
@@ -759,6 +899,7 @@ document.addEventListener('keydown',e=>{
   if(next<0||next>=state.slides.length)return
   e.preventDefault()
   select(next)
+  if($('warning').hidden)notify('')
   $('rail').children[next].scrollIntoView({block:'nearest',inline:'nearest'})
 })
 document.addEventListener('pointerdown',e=>{if(!$('quick').hidden&&!$('quick').contains(e.target))dismiss()})
@@ -772,10 +913,35 @@ $('quick').onsubmit=e=>{
 $('choose').onclick=()=>action('open')
 $('open').onclick=()=>action('open')
 $('reload').onclick=()=>action('load')
-$('play').onclick=()=>action('audio',{id:state.slides[selected].id})
+$('play').onclick=()=>{
+  const p=$('player')
+  if(!sound)action('audio',{id:state.slides[selected].id})
+  else if(p.paused)p.play()
+  else p.pause()
+}
+$('seek').oninput=()=>{
+  const p=$('player')
+  if(isFinite(p.duration))p.currentTime=$('seek').value/1000*p.duration
+  paint()
+}
+$('player').addEventListener('loadedmetadata',()=>{
+  const row=state.slides[selected]
+  if(row&&isFinite($('player').duration))measured.set(row.id+'|'+speed+'|'+row.yomi.text,$('player').duration)
+  timings()
+})
+$('player').addEventListener('ended',()=>{$('player').currentTime=0})
+$('player').addEventListener('timeupdate',paint)
+function follow(){
+  paint()
+  if(document.body.classList.contains('playing'))requestAnimationFrame(follow)
+}
 $('export').onclick=()=>action('export')
 for(const type of ['playing','pause','ended','emptied'])
-  $('player').addEventListener(type,()=>document.body.classList.toggle('playing',type==='playing'))
+  $('player').addEventListener(type,()=>{
+    document.body.classList.toggle('playing',type==='playing')
+    $('play-label').textContent=type==='playing'?'停止':'試聴'
+    follow()
+  })
 function setSpeed(value){
   speed=value
   resetAudio()
@@ -783,6 +949,7 @@ function setSpeed(value){
     b.classList.toggle('on',Number(b.value)===speed)
     b.setAttribute('aria-pressed',Number(b.value)===speed)
   }
+  timings()
 }
 for(const value of [0.9,1,1.1,1.2]){
   const b=node('button',value.toFixed(1)+'×')
