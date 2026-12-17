@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, "Yu Gothic UI", "Meiryo", sans-serif);
+    color: var(--foreground);
+  }
+  .studio {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+  /* Top bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .motif {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2.5px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+  .motif span {
+    width: 2.5px;
+    border-radius: 1.5px;
+    background: var(--foreground);
+  }
+  .motif span:nth-child(1) { height: 7px; opacity: 0.45; }
+  .motif span:nth-child(2) { height: 15px; }
+  .motif span:nth-child(3) { height: 10px; opacity: 0.7; }
+  .motif span:nth-child(4) { height: 5px; opacity: 0.35; }
+  .file-title {
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-meta {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .btn-ghost {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--foreground);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  /* Main layout */
+  .workspace {
+    display: grid;
+    grid-template-columns: 176px 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 600px) {
+    .workspace { grid-template-columns: 1fr; }
+    .rail {
+      display: flex !important;
+      flex-direction: row !important;
+      overflow-x: auto;
+      padding: 10px !important;
+    }
+    .slide-item { min-width: 144px; }
+  }
+
+  /* Left slide rail */
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+  }
+  .slide-item {
+    padding: 8px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .slide-item.active {
+    background: var(--secondary);
+    border-color: var(--foreground);
+  }
+  .thumb-mini {
+    aspect-ratio: 16 / 9;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 9px;
+    line-height: 1.25;
+    overflow: hidden;
+  }
+  .slide-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .preview-row {
+    display: grid;
+    grid-template-columns: 216px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 600px) {
+    .preview-row { grid-template-columns: 1fr; }
+  }
+  .slide-preview {
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #f4f6f7;
+    color: #16293a;
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .audition-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .slide-num {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .play-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--secondary);
+    border-radius: 8px;
+  }
+  .btn-play {
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 6px;
+    border: none;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .sync-hint {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    line-height: 1.5;
+  }
+
+  /* Note script area with inline yomi popover */
+  .script-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    background: var(--background);
+  }
+  .script-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .script-body {
+    font-size: 14.5px;
+    line-height: 2.0;
+  }
+  .yomi-hit {
+    border-bottom: 2px solid var(--chart-2, #2a8a6c);
+    padding: 1px 2px;
+    font-weight: 500;
+  }
+  .yomi-ruby {
+    font-size: 11px;
+    color: var(--chart-2, #2a8a6c);
+    margin-left: 2px;
+    margin-right: 3px;
+    font-weight: 600;
+  }
+  .pause-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    color: var(--muted-foreground);
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    padding: 0 7px;
+    margin: 2px 0;
+    line-height: 1.65;
+  }
+
+  .pop-input {
+    flex: 1;
+    min-width: 140px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--background);
+    color: var(--foreground);
+  }
+  .btn-apply {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 6px;
+    border: none;
+    background: var(--foreground);
+    color: var(--background);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* Bottom export bar */
+  .bottombar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .speed-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .seg button {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .seg button.on {
+    background: var(--foreground);
+    color: var(--background);
+    font-weight: 600;
+  }
+  .export-right {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .total-est {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .btn-export {
+    height: 38px;
+    padding: 0 18px;
+    border-radius: 7px;
+    border: none;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  :root{--card:white;--background:#f6f8fa;--foreground:#162f43;--secondary:#e9f3f1;--border:#d6dfe4;--muted-foreground:#526674;--chart-2:#126950}
+  body{background:var(--background);padding:16px}
+  .studio{max-width:1120px;margin:auto;visibility:hidden}
+  .ready .studio{visibility:visible}
+  body:not(.ready)::before{content:"準備しています…";position:fixed}
+  button,input{font-family:inherit;color:inherit}
+  button{background:white;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  button:enabled:hover{outline:2px solid #529c8b;outline-offset:1px}
+  .brand{flex:1}
+  .workspace{grid-template-columns:176px minmax(0,1fr);height:max(390px,calc(100dvh - 185px))}
+  .rail,.stage,.script-body,#rules{overflow:auto;min-height:0;min-width:0}
+  .rail button{flex:none;text-align:left}
+  .slide-foot{width:100%}
+  img.thumb-mini,img.slide-preview{width:100%;padding:0;object-fit:contain}
+  img:not([src]){visibility:hidden}
+  .preview-row{grid-template-columns:216px minmax(0,1fr);align-items:center}
+  audio{width:100%;height:36px;min-width:0}
+  .script-card{display:flex;flex-direction:column;flex:1;min-height:165px}
+  .script-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:2.0}
+  .pause-pill,rt{user-select:none}
+  .pause-pill{border-radius:20px;background:white}
+  h2{font-size:15px;margin:0 0 10px}
+  h2 small{color:var(--muted-foreground);font-weight:400}
+  form,.entry{display:grid;grid-template-columns:1fr 1.3fr auto auto;align-items:center;gap:8px}
+  .pop-input{min-width:0;width:100%}
+  #rules{max-height:116px;margin-top:8px}
+  .entry{font-size:13px;overflow-wrap:anywhere;border-top:1px solid #edf0f2;min-height:38px;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto auto auto}
+  .entry button{border:0;color:#126950;padding:6px}
+  .entry span{color:var(--muted-foreground)}
+  .btn-export,.btn-apply{background:#126950;color:white}
+  #status{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+  .warn{color:#a13a18}
+  #cancel[hidden]{display:none}
+  @media(min-width:781px) and (max-height:760px){
+    .stage{gap:8px;padding:12px}
+    .preview-row{grid-template-columns:176px minmax(0,1fr)}
+    .script-card{padding:10px 12px}
+    .entry{min-height:33px}
+    #rules{max-height:102px}
+  }
+  @media(max-width:780px){
+    body{padding:8px}
+    .workspace{grid-template-columns:minmax(0,1fr);height:auto}
+    .rail{flex-direction:row;min-height:100px}
+    .slide-item{width:144px}
+    .preview-row{grid-template-columns:1fr}
+    .slide-preview{max-width:270px;margin:auto}
+    .brand{flex-basis:100%}
+    .script-body{max-height:40vh}
+    .bottombar{position:static}
+    #status{order:3;flex-basis:100%;white-space:normal;overflow-wrap:anywhere}
+    .export-right{flex-wrap:wrap;gap:6px}
+    form{grid-template-columns:1fr 1fr}
+    .stage{padding:12px}
+  }
+  .empty .topbar,.empty .rail,.empty .preview-row,.empty .script-card,.empty footer,body:not(.empty) #welcome{display:none!important}
+  .empty .workspace{display:block;height:auto;width:min(100%,760px);margin:4vh auto}
+  .empty .stage{gap:24px}
+  #welcome{text-align:center;padding:32px 0;background:var(--secondary);border-radius:8px}
+  #welcome h1{font-size:clamp(16px,3vw,22px);margin:0 0 20px}
+  #choose{font-size:16px;height:48px;padding:0 28px}
+  #warning{flex:none;padding:12px;background:#fff2e6;color:#852d12;border-left:4px solid #b94c1e;white-space:pre-wrap;overflow-wrap:anywhere}
+  .script-card{position:relative}
+  .ruby-unit{display:inline-block;max-width:100%;vertical-align:baseline;line-height:1.4;overflow-wrap:anywhere}
+  ruby.yomi-hit{white-space:nowrap}
+  .wide ruby,.wide rt{white-space:normal;overflow-wrap:anywhere}
+  .wide ruby{display:flex;flex-direction:column-reverse}
+  #quick:not([hidden]){display:flex;flex-wrap:wrap;align-items:center}
+  #quick{position:absolute;z-index:2;left:8px;width:min(485px,100% - 16px);background:white;border:2px solid var(--chart-2);border-radius:8px;padding:10px;font-size:13px}
+  #quick label{flex-basis:100%;overflow-wrap:anywhere;max-height:3em;overflow:auto}
+  #quick input{flex:1 0 120px}
+  #quick[hidden]{display:none}
+</style>
+<title>パワポから動画をつくる</title>
+<script>
+const token=location.hash.slice(1)
+let state, selected=0, editing=-1, pending=false, speed, sound
+const shifts=[]
+new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)shifts.push(e.value)}).observe({type:'layout-shift',buffered:true})
+</script>
+</head>
+<body class="empty">
+<div class="studio">
+  <header class="panel topbar">
+    <div class="brand">
+      <div class="motif" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div class="file-title" id="title"></div><div class="file-meta" id="meta"></div>
+    </div>
+    <div class="top-actions">
+      <button class="btn-ghost" id="reload">パワポ再読込</button>
+      <button class="btn-ghost" id="open">パワポを選ぶ</button>
+    </div>
+  </header>
+  <div class="workspace">
+    <aside class="panel rail" id="rail" aria-label="スライド"></aside>
+    <main class="panel stage">
+      <div role="alert" id="warning" hidden></div>
+      <section id="welcome">
+        <h1>PowerPoint（.pptx）を選んでください</h1>
+        <button class="btn-export" id="choose">パワポを選ぶ</button>
+      </section>
+      <div class="preview-row">
+        <img id="preview" class="slide-preview" alt="選択中のスライド">
+        <div class="audition-box">
+          <div class="slide-num" id="number"></div>
+          <div class="play-bar"><button id="play" class="btn-play">▶ 試聴</button><audio id="player" controls></audio></div>
+          <div class="sync-hint">VOICEVOX:冥鳴ひまり</div>
+        </div>
+      </div>
+      <section class="script-card">
+        <div class="script-head">ノート（読み替え適用プレビュー）<span id="hits"></span></div>
+        <div class="script-body" id="note"></div>
+        <form id="quick" hidden>
+          <label for="pronounce">「<strong id="term"></strong>」の読み</label>
+          <input class="pop-input" id="pronounce" required pattern=".*\S.*" placeholder="読み方を入力">
+          <button class="btn-apply">全スライドに登録</button>
+          <button class="btn-ghost" type="button" id="dismiss">取消</button>
+        </form>
+      </section>
+      <section>
+        <h2>全体よみかえ辞書<small>（全スライド一括適用）</small></h2>
+        <form id="edit">
+          <input class="pop-input" required id="word" aria-label="単語" placeholder="単語を入力・ノートから選択">
+          <input class="pop-input" required id="reading" aria-label="読み方" placeholder="読み方">
+          <button class="btn-apply" id="save">追加</button>
+          <button class="btn-ghost" type="button" id="cancel" hidden>取消</button>
+        </form>
+        <div id="rules"></div>
+      </section>
+    </main>
+  </div>
+  <footer class="panel bottombar">
+    <div class="speed-group">話速<div class="seg"></div></div>
+    <div role="status" id="status"></div>
+    <div class="export-right"><span class="total-est">1080p・30fps</span><button class="btn-export" id="export">MP4動画を書き出す</button></div>
+  </footer>
+</div>
+<script>
+const $=id=>document.getElementById(id)
+function node(tag,text,cls){
+  const e=document.createElement(tag)
+  e.textContent=text
+  if(cls)e.className=cls
+  return e
+}
+async function api(route,body){
+  const options={headers:{'X-Token':token}}
+  if(body){options.method='POST';if(route!=='heartbeat')options.body=JSON.stringify(body)}
+  const res=await fetch('/api/'+route,options)
+  if(!res.ok)throw Error('接続できません。画面を閉じて起動し直してください。')
+  return route.includes('.')?URL.createObjectURL(await res.blob()):res.json()
+}
+function report(e){notify(e.message==='Failed to fetch'?'接続が切れました。画面を閉じて起動し直してください。':e.message,true)}
+function notify(text,warn=false){
+  $('status').textContent=$('status').title=text
+  $('status').classList.toggle('warn',warn)
+  $('warning').hidden=!warn
+  $('warning').textContent=warn?text:''
+  if(warn)$('warning').scrollIntoView({block:'nearest'})
+}
+function resetAudio(){
+  $('player').pause()
+  $('player').removeAttribute('src')
+  $('player').load()
+  if(sound)URL.revokeObjectURL(sound)
+  sound=null
+}
+function controls(){
+  const locked=pending||state.busy
+  for(const b of document.querySelectorAll('button,input'))b.disabled=locked
+  $('play').disabled=locked||!state.slides[selected]?.note
+  $('reload').disabled=locked||!state.name
+  $('export').disabled=locked||!state.name||state.changed
+}
+function fitRuby(){
+  for(const unit of $('note').querySelectorAll('.ruby-unit')){
+    unit.classList.remove('wide')
+    unit.classList.toggle('wide',unit.scrollWidth>$('note').clientWidth)
+  }
+}
+new ResizeObserver(fitRuby).observe($('note'))
+function select(i){
+  dismiss()
+  if(i!==selected||!state.slides.length)$('note').scrollTop=0
+  selected=i
+  resetAudio()
+  const row=state.slides[i]
+  for(const [j,b] of [...$('rail').children].entries())b.classList.toggle('active',i===j)
+  $('number').textContent=row?'スライド '+(i+1):'パワポを選んでください'
+  $('note').replaceChildren()
+  $('hits').textContent=''
+  if(row){
+    $('preview').src=$('rail').children[i].querySelector('img').src
+    $('hits').textContent='よみかえ '+row.yomi.hits+'箇所'
+    if(!row.note)$('note').textContent='ノートが空のため、3秒間無音です。音声を入れるにはパワポでノートを保存し、再読込してください。'
+    for(const p of row.yomi.pieces){
+      if(p.reading){
+        const ruby=node('ruby',p.text,'yomi-hit')
+        ruby.append(node('rt',p.reading,'yomi-ruby'))
+        const unit=node('span','','ruby-unit')
+        unit.append(ruby)
+        $('note').append(unit)
+      }else{
+        for(const part of p.text.split(/(\n(?:[^\S\n]*\n)+)/)){
+          if(part.startsWith('\n')&&part.endsWith('\n')&&part.length>=2)
+            $('note').append('\n',node('span','空行の間 0.7秒','pause-pill'),'\n')
+          else $('note').append(part)
+        }
+      }
+    }
+    fitRuby()
+  }else $('note').textContent='「パワポを選ぶ」から .pptx を開くと、ここで発音を確認できます。'
+  controls()
+}
+function edit(i){
+  editing=i
+  $('word').value=state.rules[i]?.word||''
+  $('reading').value=state.rules[i]?.reading||''
+  $('save').textContent=i<0?'追加':'保存'
+  $('cancel').hidden=i<0
+}
+function dictionary(){
+  $('rules').replaceChildren()
+  state.rules.forEach((r,i)=>{
+    const line=node('div','','entry')
+    const change=node('button','編集'),remove=node('button','削除')
+    change.onclick=()=>{edit(i);$('reading').focus()}
+    remove.onclick=()=>action('dict',{rules:state.rules.filter((_,j)=>j!==i)})
+    line.append(node('b',r.word),node('span',r.reading),node('span',state.counts[i]+'箇所'),change,remove)
+    $('rules').append(line)
+  })
+}
+async function render(next){
+  const reload=next.version!==state?.version
+  state=next
+  document.body.classList.toggle('empty',!state.slides.length)
+  $('title').textContent=state.name||'ファイル未選択'
+  $('meta').textContent=state.name?'全'+state.slides.length+'枚':''
+  if(reload){
+    for(const img of $('rail').querySelectorAll('img'))URL.revokeObjectURL(img.src)
+    $('rail').replaceChildren()
+    selected=Math.min(selected,Math.max(0,state.slides.length-1))
+    for(const [i,row] of state.slides.entries()){
+      const b=node('button','','slide-item')
+      const img=node('img','','thumb-mini')
+      img.alt='スライド '+(i+1)
+      img.src=await api(row.png)
+      b.append(img,node('span',(i+1)+(row.note?'':'　無音'),'slide-foot'))
+      b.onclick=()=>select(i)
+      $('rail').append(b)
+    }
+  }
+  dictionary()
+  select(selected)
+  notify(state.error||(state.changed?'資料が更新されました。再読込してください。':state.message),!!state.error||state.changed)
+}
+async function action(route,body={}){
+  if(pending)return
+  pending=true
+  controls()
+  resetAudio()
+  notify('処理しています…')
+  try{
+    const next=await api(route,{...body,speed})
+    await render(next)
+    if(!next.error&&route==='dict')edit(-1)
+    if(!next.error&&route==='audio'){
+      sound=await api(next.audio)
+      $('player').src=sound
+      await $('player').play()
+    }
+  }catch(e){report(e)}
+  finally{pending=false;controls()}
+}
+$('edit').onsubmit=e=>{
+  e.preventDefault()
+  const rules=state.rules.slice()
+  rules[editing<0?rules.length:editing]={word:$('word').value.trim(),reading:$('reading').value.trim()}
+  action('dict',{rules})
+}
+$('cancel').onclick=()=>edit(-1)
+$('note').onmouseup=()=>{
+  const selection=getSelection()
+  if(pending||!$('note').contains(selection.focusNode)||!selection.rangeCount||selection.isCollapsed||!$('note').contains(selection.anchorNode))return
+  const range=selection.getRangeAt(0).cloneContents()
+  range.querySelectorAll('rt,.pause-pill').forEach(e=>e.remove())
+  const word=range.textContent.trim()
+  if(!word||word.includes('\n'))return
+  const quick=$('quick'),card=quick.parentElement.getBoundingClientRect()
+  const anchor=selection.getRangeAt(0).getBoundingClientRect()
+  $('term').textContent=word
+  $('pronounce').value=state.rules.find(r=>r.word===word)?.reading||''
+  quick.hidden=false
+  quick.style.left=Math.max(8,Math.min(anchor.left-card.left,card.width-quick.offsetWidth-10))+'px'
+  const below=anchor.bottom-card.top+4
+  const above=anchor.top-card.top-quick.offsetHeight-4
+  const top=below+quick.offsetHeight>card.height&&above>=0?above:below
+  quick.style.top=top+'px'
+  if(top+quick.offsetHeight+10>card.height)quick.parentElement.style.minHeight=(top+quick.offsetHeight+10)+'px'
+  $('pronounce').focus({preventScroll:true})
+  quick.scrollIntoView({block:'nearest'})
+}
+function dismiss(){
+  if($('quick').hidden)return
+  $('quick').hidden=true
+  $('quick').parentElement.style.minHeight=''
+  getSelection().removeAllRanges()
+}
+$('dismiss').onclick=dismiss
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&!$('quick').hidden)dismiss()})
+document.addEventListener('pointerdown',e=>{if(!$('quick').hidden&&!$('quick').contains(e.target))dismiss()})
+$('quick').onsubmit=e=>{
+  e.preventDefault()
+  const word=$('term').textContent, rules=state.rules.slice()
+  const i=rules.findIndex(r=>r.word===word)
+  rules[i<0?rules.length:i]={word,reading:$('pronounce').value.trim()}
+  action('dict',{rules})
+}
+$('choose').onclick=()=>action('open')
+$('open').onclick=()=>action('open')
+$('reload').onclick=()=>action('load')
+$('play').onclick=()=>action('audio',{id:state.slides[selected].id})
+$('export').onclick=()=>action('export')
+function setSpeed(value){
+  speed=value
+  resetAudio()
+  for(const b of document.querySelectorAll('.seg button'))b.classList.toggle('on',Number(b.value)===speed)
+}
+for(const value of [0.9,1,1.1,1.2]){
+  const b=node('button',value.toFixed(1)+'×')
+  b.value=value
+  b.onclick=()=>setSpeed(value)
+  document.querySelector('.seg').append(b)
+}
+async function poll(){
+  try{
+    const next=await api('status')
+    if(!state){
+      if(next.busy)return
+      setSpeed(next.speed)
+      await render(next)
+      document.body.classList.add('ready')
+    }else if(next.busy||next.changed&&!state.changed){
+      notify(next.message,next.changed)
+      if(next.changed){state.changed=true;controls()}
+    }
+  }catch(e){report(e);document.body.classList.add('ready')}
+  finally{setTimeout(poll,pending?250:800)}
+}
+window.addEventListener('pagehide',event=>{
+  if(!event.persisted)fetch('/api/close',{method:'POST',headers:{'X-Token':token},keepalive:true}).catch(()=>{})
+})
+setInterval(()=>api('heartbeat',{}).catch(e=>report(e)),3000)
+poll()
+</script>
+</body>
+</html>

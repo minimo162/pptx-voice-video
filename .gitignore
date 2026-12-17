@@ -1,0 +1,9 @@
+/dist/
+/out/
+/.takt/
+/runtime/
+/samples/*.mp4
+*.tmp
+*.exe
+*.dll
+*.zip
