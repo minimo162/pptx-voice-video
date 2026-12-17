@@ -242,7 +242,7 @@ function Invoke-Deck([string]$path,[bool]$export) {
     if(!$NoUi -and !$OutputMp4){
         $suffix=1
         while([IO.File]::Exists($output)){
-            $output=[IO.Path]::ChangeExtension($path,$null)+" ($suffix).mp4"
+            $output=[IO.Path]::ChangeExtension($path,[NullString]::Value)+" ($suffix).mp4"
             $suffix++
         }
     }
@@ -321,6 +321,7 @@ try {
     if ($status -ne 3) { throw "CreateVideoStatus=$status" }
     Move-Item -LiteralPath $video -Destination $output -Force:$NoUi
     $state.output=$output
+    $script:exported=$output
     Write-Host "MP4: $output"
 } finally {
     try {
@@ -360,6 +361,10 @@ function Invoke-Action($route,$body) {
                 if($file){Invoke-Deck $file $false}
             }
             load {Invoke-Deck $script:source $false}
+            reveal {
+                if(!$script:exported -or ![IO.File]::Exists($script:exported)){throw '動画が見つかりません。もう一度書き出してください。'}
+                Start-Process -FilePath explorer.exe -ArgumentList ('/select,"'+$script:exported+'"')
+            }
             dict {
                 if($body.rules -isnot [array]){throw '辞書の形式を確認してください。'}
                 $rules=@(Read-Rules $body.rules)
@@ -437,6 +442,7 @@ $pause=0.7
 $speaker=14
 $cache=@{}
 $script:voice=$null
+$script:exported=$null
 $cutoff=[DateTime]::UtcNow.AddMinutes(-10)
 Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'pptx_vv_*' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -match '^pptx_vv_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -and $_.LastWriteTimeUtc -lt $cutoff -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
