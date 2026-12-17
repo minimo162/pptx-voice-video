@@ -182,7 +182,7 @@ public sealed class VideoSession : IDisposable {
             Interlocked.Exchange(ref pulse,DateTime.UtcNow.Ticks);
             Code(s,200); return;
         }
-        if(method!="POST" || !Regex.IsMatch(route,@"^/api/(open|load|dict|audio|export)$")) { Code(s,404); return; }
+        if(method!="POST" || !Regex.IsMatch(route,@"^/api/(open|load|dict|audio|export|reveal)$")) { Code(s,404); return; }
         int length;
         if(!headers.TryGetValue("Content-Length",out value) || !int.TryParse(value,out length) || length<0 || length>1048576) {
             Code(s,400); return;
