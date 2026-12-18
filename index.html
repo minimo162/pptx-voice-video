@@ -129,8 +129,21 @@
     border-bottom: 1px solid var(--line);
   }
   .brand { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
-  #title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title { order:1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #meta { flex: none; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  #update { display:flex; gap:12px; align-items:center; font-size:13px; white-space:nowrap; }
+  .empty .topbar:has(#update:not([hidden])) {
+    display:flex; position:fixed; right:8px; top:0; z-index:5; border:0; max-width:100%;
+  }
+  .empty .topbar .brand, .empty .topbar .top-actions { display:none; }
+  @media (max-width:1100px) {
+    #update { max-width:42vw; white-space:normal; }
+    .empty #update { max-width:100%; }
+  }
+  @media (max-width:960px) {
+    #update { white-space:normal; gap:4px; font-size:12px; }
+    #update-run { flex:none; }
+  }
   .top-actions { display: flex; gap: 8px; flex: none; }
   .stale #reload:enabled { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 
@@ -459,8 +472,13 @@
   /* ---------- 狭い画面：縦に流す ---------- */
   @media (max-width: 780px) {
     .app { display: block; height: auto; }
-    .topbar { flex-wrap: wrap; height: auto; padding: 8px 16px; gap: 8px; }
-    .brand { flex-basis: 100%; }
+    .topbar { height: auto; padding: 8px 16px; gap: 8px; }
+    .brand { min-height: 42px; }
+    .topbar { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+    .top-actions { grid-column:1 / -1; }
+    #update { max-width:min(72vw,340px); }
+    #update-text { line-height:1.15; }
+    .topbar:has(#update:not([hidden])) .brand { overflow:hidden; }
     .top-actions { margin-left: auto; }
     .workspace { display: block; }
     .rail { flex-direction: row; padding: 8px; overflow: scroll hidden; scrollbar-gutter: auto; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -551,6 +569,9 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
     <div class="brand">
       <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <div id="title"></div><div id="meta"></div>
+    </div>
+    <div id="update" hidden aria-live="polite">
+      <span id="update-text"></span><button id="update-run" class="btn-tonal">更新して再起動</button>
     </div>
     <div class="top-actions">
       <button id="reload">パワポ再読込</button>
@@ -830,9 +851,18 @@ function dictionary(){
 function allSilent(){
   return state.slides.length>0&&state.slides.every(row=>!row.note)
 }
+function showUpdate(update){
+  $('update').hidden=!update?.available
+  if(!update?.available)return
+  const version='新しい版（v'+update.version+'）'
+  $('update-text').textContent=version+(update.compatible?'があります':'は音声エンジンの更新が必要です。配布元の ZIP を入れ直してください')
+  $('update-run').hidden=!update.compatible
+}
+$('update-run').onclick=()=>action('update',{},$('update-run'))
 async function render(next){
   const reload=next.version!==state?.version
   state=next
+  showUpdate(state.update)
   if(reload)$('done').hidden=true
   document.body.classList.toggle('empty',!state.slides.length)
   $('title').textContent=$('title').title=state.name||'ファイル未選択'
@@ -864,7 +894,7 @@ async function render(next){
   else if(reload&&allSilent())notify('すべてのスライドで発表者ノートが空欄です。PowerPoint 下部の『ノート』欄に読み上げたい文章を入力して保存してください',true)
   else notify(state.message)
 }
-const progress={open:'選択ウィンドウを開いています…',load:'読み込んでいます…',audio:'音声を作成中…',export:'音声準備中…'}
+const progress={update:'更新しています…',open:'選択ウィンドウを開いています…',load:'読み込んでいます…',audio:'音声を作成中…',export:'音声準備中…'}
 async function action(route,body={},label,deletedWord){
   if(pending)return
   if(route==='export'&&allSilent()&&!confirm('すべてのスライドにノートがないため、無音の動画が出力されます。このまま書き出しますか？'))return
@@ -1042,10 +1072,17 @@ async function poll(){
       document.body.classList.add('ready')
     }else if(pending){
       if(busyLabel&&next.busy&&next.message&&busyLabel.textContent!==next.message){busyLabel.textContent=next.message;if(busyLabel===$('open')||busyLabel===$('choose'))notify(next.message)}
-    }else if(next.changed&&!state.changed){
-      state.changed=true
+    }else if(next.busy!==state.busy || (next.update && !state.update) || (next.changed&&!state.changed)){
+      if(next.update && !state.update){
+        state.update=next.update
+        showUpdate(state.update)
+      }
+      if(next.changed&&!state.changed){
+        state.changed=true
+        notify('資料が更新されました。',true)
+      }
+      state.busy=next.busy
       controls()
-      notify('資料が更新されました。',true)
     }
   }catch(e){report(e);document.body.classList.add('ready')}
   finally{setTimeout(poll,pending?250:800)}

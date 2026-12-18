@@ -80,6 +80,47 @@ class Screen(unittest.TestCase):
         if action != 'dict':
             expect(button).to_be_disabled()
 
+    def test_update(self):
+        self.start(['原文'])
+        notice = self.get('#update')
+        button = self.get('#update-run')
+        expect(notice).to_be_hidden()
+        self.state['update'] = dict(available=True, version='0.0.4', compatible=True)
+        expect(notice).to_be_visible()
+        expect(notice).to_contain_text('新しい版（v0.0.4）があります')
+        expect(button).to_have_text('更新して再起動')
+        self.state['busy'] = True
+        expect(button).to_be_disabled()
+        self.state['busy'] = False
+        expect(button).to_be_enabled()
+        self.assertEqual(self.page.evaluate('shifts'), [])
+        self.press(button, 'update')
+        expect(button).to_contain_text('更新しています…')
+        self.assertEqual(self.posts, ['/api/update'])
+
+    def test_update_long_title(self):
+        self.page.set_viewport_size(dict(width=1024, height=760))
+        self.state = deck(['原文'])
+        self.state['name'] = '長い資料名' * 25 + '.pptx'
+        self.page.goto(URL + '#' + self.token)
+        self.get('#note').wait_for()
+        bounds = self.get('#meta').bounding_box()
+        self.state['update'] = dict(available=True, version='0.0.4', compatible=True)
+        expect(self.get('#update-run')).to_be_visible()
+        self.assertEqual(self.get('#meta').bounding_box(), bounds)
+        self.page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        self.assertEqual(self.page.evaluate('shifts'), [])
+
+    def test_incompatible_update(self):
+        self.start([])
+        expect(self.get('#update')).to_be_hidden()
+        self.state['update'] = dict(available=True, version='0.0.4', compatible=False)
+        warning = '新しい版（v0.0.4）は音声エンジンの更新が必要です。配布元の ZIP を入れ直してください'
+        expect(self.page.get_by_text(warning, exact=True)).to_be_visible()
+        expect(self.get('#update-run')).to_be_hidden()
+        self.page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        self.assertEqual(self.page.evaluate('shifts'), [])
+
     def test_unlaunched(self):
         self.page.clock.install()
         self.page.add_init_script("""window.calls = []

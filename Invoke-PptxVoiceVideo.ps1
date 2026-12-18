@@ -7,6 +7,8 @@ param(
     [switch]$Launch,
     [ValidateSet(0.9,1,1.1,1.2)][double]$SpeedScale=1
 )
+$AppVersion='0.0.3'
+$RuntimeEpoch=1
 $ErrorActionPreference = 'Stop'
 
 function Get-WavSeconds([string]$Path) {
@@ -351,6 +353,51 @@ try {
 }
 }
 
+function New-AppStartInfo($arguments) {
+    $start=[Diagnostics.ProcessStartInfo]::new((Join-Path $PSHOME 'powershell.exe'))
+    $start.UseShellExecute=$false
+    $start.CreateNoWindow=$true
+    $start.Arguments='-STA -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" '+$arguments
+    return $start
+}
+
+function Install-Update {
+    if(!$update -or !$update.Compatible){throw '更新できません。配布元の ZIP を確認してください。'}
+    Publish-State '更新しています…'
+    $stage=Join-Path $PSScriptRoot ('_update_'+[guid]::NewGuid())
+    try {
+        $update.Download($stage)
+        Get-ChildItem -LiteralPath $stage -Recurse -File | Unblock-File
+        if($script:voice){
+            if(!$script:voice.HasExited){
+                $script:voice.StandardInput.Close()
+                if(!$script:voice.WaitForExit(3000)){
+                    $script:voice.Kill()
+                    if(!$script:voice.WaitForExit(3000)){throw '音声エンジンを終了できませんでした。'}
+                }
+            }
+            $script:voice.Dispose()
+            $script:voice=$null
+        }
+        $restart=$null
+        if(!$NoBrowser){
+            $arguments=if($script:source){'-InputPptx "'+$script:source+'"'}else{''}
+            $restart=New-AppStartInfo $arguments
+        }
+        [AppUpdate]::Apply($PSScriptRoot,$stage,$restart)
+        $command.CloseAfterReply=$true
+        if($NoBrowser){Write-Output "UPDATED $($update.Release)"}
+    } catch {
+        $cause=$_.Exception
+        while($cause -is [Management.Automation.MethodInvocationException]){$cause=$cause.InnerException}
+        if($cause -is [AppUpdate+RollbackException]){throw $cause.Message}
+        if($cause -is [AggregateException]){throw '復元できませんでした。_backup を確認してください。'}
+        throw '更新できませんでした。もう一度お試しください。'
+    } finally {
+        [AppUpdate]::Clean($stage)
+    }
+}
+
 function Invoke-Action($route,$body) {
     $state.busy=$true
     $state.error=''
@@ -358,6 +405,7 @@ function Invoke-Action($route,$body) {
     $message=''
     try {
         switch($route) {
+            update {Install-Update}
             open {
                 $file=Select-Deck
                 if($file){Invoke-Deck $file $false}
@@ -405,7 +453,7 @@ function Invoke-Action($route,$body) {
     } catch {
         if($NoUi){throw}
         $state.error=$_.Exception.Message
-        if($state.error -notmatch 'ください'){
+        if($route -ne 'update' -and $state.error -notmatch 'ください'){
             $state.error+=if($route -eq 'audio'){'　ノートを確認して再試行してください。'}else{'　入力と保存先を確認して再試行してください。'}
         }
     } finally {
@@ -422,10 +470,7 @@ if($Launch -and !$NoUi -and !$NoBrowser){
     $extra=foreach($arg in ($argv | Select-Object -Skip ($offset+1))){
         '"' + ($arg -replace '(\\+)$','$1$1') + '"'
     }
-    $start=[Diagnostics.ProcessStartInfo]::new((Join-Path $PSHOME 'powershell.exe'))
-    $start.UseShellExecute=$false
-    $start.CreateNoWindow=$true
-    $start.Arguments='-STA -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" '+($extra -join ' ')
+    $start=New-AppStartInfo ($extra -join ' ')
     [Diagnostics.Process]::Start($start).Dispose()
     return
 }
@@ -474,7 +519,10 @@ try {
     }
     $state.busy=[bool]$script:source
     Publish-State ''
+    $session.Loading=$state.busy
     $url=$session.Listen([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'index.html')),[bool]$NoBrowser)
+    $update=$null
+    $check=[AppUpdate]::StartCheck($AppVersion,$RuntimeEpoch)
     if($NoBrowser){Write-Output $url}
     else {
         $edge=Resolve-Path -LiteralPath (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
@@ -484,7 +532,16 @@ try {
         $browser=$session.Start($info)
     }
     if($script:source){Invoke-Action load $null}
+    $session.Loading=$false
     while(!$session.Expired) {
+        if($check -and $check.IsCompleted){
+            $update=$check.Result
+            $check=$null
+            if($update){
+                $state.update=@{available=$true;version=$update.Release;compatible=$update.Compatible}
+                Publish-State $state.message
+            }
+        }
         if($browser){
             $browser.Refresh()
             if($browser.HasExited){

@@ -9,7 +9,7 @@ try {
     Copy-Item runtime/voicevox_onnxruntime.dll runtime/onnxruntime.dll -Force
     & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /reference:System.Web.Extensions.dll /out:runtime\vv-tts.exe src\vv-tts.cs
     if ($LASTEXITCODE) {throw 'vv-tts compilation failed'}
-    & $csc /nologo /codepage:65001 /optimize+ /target:library /out:runtime\Local.dll src\Local.cs
+    & $csc /nologo /codepage:65001 /optimize+ /target:library /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Web.Extensions.dll /out:runtime\Local.dll src\Local.cs
     if ($LASTEXITCODE) {throw 'Local compilation failed'}
     python -X utf8 dev/package.py
     if ($LASTEXITCODE) {throw 'Packaging failed'}
