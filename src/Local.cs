@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Text;
 using System.Net;
 using System.Net.Sockets;
@@ -95,6 +99,190 @@ public static class ShellReveal {
     }
 }
 
+public sealed class AppUpdate {
+    const string Manifest="https://github.com/minimo162/vpack/releases/download/pptx-voice-video/manifest.json";
+    const string Asset="PptxVoiceVideo-app.zip";
+    const int MaxSize=5*1024*1024;
+    static readonly string[] Files={"Invoke-PptxVoiceVideo.ps1","index.html","runtime/Local.dll","runtime/vv-tts.exe"};
+    readonly Uri origin;
+    readonly bool test;
+    string hash;
+    int size;
+    public string Release {get; private set;}
+    public bool Compatible {get; private set;}
+
+    AppUpdate() {
+        string url=Environment.GetEnvironmentVariable("PPTX_VV_UPDATE_URL");
+        test=url!=null;
+        if(test && !Regex.IsMatch(url,@"\Ahttp://127\.0\.0\.1:[0-9]+/")) throw new InvalidDataException();
+        origin=new Uri(url ?? Manifest);
+    }
+
+    bool Allowed(Uri url) {
+        if(url.UserInfo.Length!=0) return false;
+        if(test) return url.Scheme=="http" && url.Host=="127.0.0.1" && url.Port==origin.Port;
+        return url.Scheme=="https" && url.Port==443 &&
+            (url.Host=="github.com" || url.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase));
+    }
+
+    static long CopyBounded(Stream input,Stream output,long limit) {
+        byte[] buffer=new byte[16384];
+        long total=0;
+        int n;
+        while((n=input.Read(buffer,0,buffer.Length))>0) {
+            total+=n;
+            if(total>limit) throw new InvalidDataException();
+            output.Write(buffer,0,n);
+        }
+        return total;
+    }
+
+    byte[] Get(Uri url,int limit,int timeout) {
+        var clock=Stopwatch.StartNew();
+        ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+        var proxy=test?null:WebRequest.GetSystemWebProxy();
+        if(proxy!=null) proxy.Credentials=CredentialCache.DefaultNetworkCredentials;
+        for(int hop=0;hop<=5;hop++) {
+            if(!Allowed(url)) throw new InvalidDataException();
+            var request=(HttpWebRequest)WebRequest.Create(url);
+            request.AllowAutoRedirect=false;
+            request.Proxy=proxy;
+            request.UserAgent="PptxVoiceVideo";
+            request.KeepAlive=false;
+            request.Headers[HttpRequestHeader.CacheControl]="no-cache";
+            int remaining=timeout-(int)clock.ElapsedMilliseconds;
+            if(remaining<=0) throw new TimeoutException();
+            request.Timeout=request.ReadWriteTimeout=remaining;
+            using(var timer=new Timer(delegate {request.Abort();},null,remaining,Timeout.Infinite))
+            try {
+                using(var response=(HttpWebResponse)request.GetResponse()) {
+                    int code=(int)response.StatusCode;
+                    if(code==301 || code==302 || code==303 || code==307 || code==308) {
+                        url=new Uri(url,response.Headers["Location"]);
+                        continue;
+                    }
+                    if(code!=200 || response.ContentLength>limit) throw new InvalidDataException();
+                    using(var input=response.GetResponseStream())
+                    using(var output=new MemoryStream()) {
+                        long n=CopyBounded(input,output,limit);
+                        if(response.ContentLength>=0 && response.ContentLength!=n) throw new InvalidDataException();
+                        if(clock.ElapsedMilliseconds>timeout) throw new TimeoutException();
+                        return output.ToArray();
+                    }
+                }
+            } catch(WebException e) {
+                if(e.Response!=null) e.Response.Close();
+                throw;
+            }
+        }
+        throw new InvalidDataException();
+    }
+
+    public static Task<AppUpdate> StartCheck(string current,int epoch) {
+        return Task.Factory.StartNew<AppUpdate>(delegate {
+            try {
+                var update=new AppUpdate();
+                var json=new UTF8Encoding(false,true).GetString(update.Get(update.origin,16384,3500));
+                var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
+                update.Release=(string)data["version"];
+                update.hash=(string)data["sha256"];
+                update.size=(int)data["size"];
+                int minimum=(int)data["minRuntime"];
+                Version version;
+                if((string)data["asset"]!=Asset || minimum<1 || update.size<1 || update.size>MaxSize ||
+                   !Regex.IsMatch(update.hash,@"\A[a-f0-9]{64}\z") ||
+                   !Regex.IsMatch(update.Release,@"\A[0-9]+\.[0-9]+\.[0-9]+\z") ||
+                   !Version.TryParse(update.Release,out version) || version<=new Version(current)) return null;
+                update.Compatible=minimum<=epoch;
+                return update;
+            } catch(Exception) {
+                // Startup discovery is optional, including offline and missing releases.
+                return null;
+            }
+        });
+    }
+
+    public void Download(string stage) {
+        if(!Compatible) throw new InvalidOperationException();
+        byte[] bytes=Get(new Uri(origin,Asset),size,30000);
+        using(var sha=SHA256.Create())
+            if(bytes.Length!=size || BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant()!=hash)
+                throw new InvalidDataException();
+        using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)) {
+            if(zip.Entries.Count!=Files.Length) throw new InvalidDataException();
+            var entries=new Dictionary<string,ZipArchiveEntry>(StringComparer.Ordinal);
+            foreach(var entry in zip.Entries) {
+                if(entry.Length<=0 || entry.Length>MaxSize) throw new InvalidDataException();
+                entries.Add(entry.FullName,entry);
+            }
+            foreach(string name in Files)
+                if(!entries.ContainsKey("app/"+name)) throw new InvalidDataException();
+            Directory.CreateDirectory(Path.Combine(stage,"runtime"));
+            foreach(string name in Files) {
+                var entry=entries["app/"+name];
+                using(var input=entry.Open())
+                using(var output=File.Open(Path.Combine(stage,name),FileMode.CreateNew,FileAccess.Write))
+                    if(CopyBounded(input,output,entry.Length)!=entry.Length) throw new InvalidDataException();
+            }
+        }
+    }
+
+    static void Retry(Action action) {
+        for(int i=0;;i++) {
+            try { action(); return; }
+            catch(IOException) { if(i==7) throw; }
+            catch(UnauthorizedAccessException) { if(i==7) throw; }
+            Thread.Sleep(18<<i);
+        }
+    }
+
+    public static void Clean(string stage) {
+        if(Directory.Exists(stage)) Retry(delegate { Directory.Delete(stage,true); });
+    }
+
+    public sealed class RollbackException : IOException {
+        internal RollbackException(Exception failure) : base("更新に失敗したため元の版に戻しました",failure) {}
+    }
+
+    public static void Apply(string app,string stage,ProcessStartInfo restart) {
+        var backup=Path.Combine(app,"_backup");
+        var saved=Path.Combine(stage,"backup");
+        Directory.CreateDirectory(Path.Combine(saved,"runtime"));
+        foreach(string name in Files) File.Copy(Path.Combine(app,name),Path.Combine(saved,name));
+        // Remove only our previous generation. Never recursively delete an existing user folder.
+        if(Directory.Exists(backup)) {
+            if((File.GetAttributes(backup)&FileAttributes.ReparsePoint)!=0) throw new IOException();
+            string runtime=Path.Combine(backup,"runtime");
+            if(Directory.Exists(runtime) && (File.GetAttributes(runtime)&FileAttributes.ReparsePoint)!=0)
+                throw new IOException();
+            foreach(string name in Files) Retry(delegate { File.Delete(Path.Combine(backup,name)); });
+            if(Directory.Exists(runtime)) Retry(delegate { Directory.Delete(runtime); });
+            Retry(delegate { Directory.Delete(backup); });
+        }
+        Retry(delegate { Directory.Move(saved,backup); });
+        int changed=0;
+        try {
+            foreach(string name in Files) {
+                Retry(delegate { File.Replace(Path.Combine(stage,name),Path.Combine(app,name),null); });
+                changed++;
+            }
+            if(restart!=null) Process.Start(restart).Dispose();
+        } catch(Exception failure) {
+            var errors=new List<Exception>();
+            while(changed>0) {
+                string name=Files[--changed];
+                try {
+                    string temp=Path.Combine(stage,name);
+                    File.Copy(Path.Combine(backup,name),temp);
+                    Retry(delegate { File.Replace(temp,Path.Combine(app,name),null); });
+                } catch(Exception error) { errors.Add(error); }
+            }
+            if(errors.Count!=0) throw new AggregateException(errors);
+            throw new RollbackException(failure);
+        }
+    }
+}
+
 public sealed class VideoSession : IDisposable {
     [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr CreateJobObject(IntPtr attrs,string name);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetInformationJobObject(IntPtr job,int type,IntPtr info,int size);
@@ -109,9 +297,14 @@ public sealed class VideoSession : IDisposable {
     TcpListener listener;
     long pulse;
     volatile bool closed;
+    int active;
+    public volatile bool Loading;
+    bool updating;
+    public void Close() { closed=true; }
     readonly SemaphoreSlim slots=new SemaphoreSlim(16);
     public class Command {
         public string Route,Body;
+        public bool CloseAfterReply;
         public ManualResetEventSlim Done=new ManualResetEventSlim();
     }
     readonly BlockingCollection<Command> queue=new BlockingCollection<Command>(1);
@@ -251,7 +444,7 @@ public sealed class VideoSession : IDisposable {
             Interlocked.Exchange(ref pulse,DateTime.UtcNow.Ticks);
             Code(s,200); return;
         }
-        if(method!="POST" || !Regex.IsMatch(route,@"^/api/(open|load|dict|audio|export|reveal)$")) { Code(s,404); return; }
+        if(method!="POST" || !Regex.IsMatch(route,@"^/api/(open|load|dict|audio|export|reveal|update)$")) { Code(s,404); return; }
         int length;
         if(!headers.TryGetValue("Content-Length",out value) || !int.TryParse(value,out length) || length<0 || length>1048576) {
             Code(s,400); return;
@@ -263,8 +456,23 @@ public sealed class VideoSession : IDisposable {
             n+=got;
         }
         var command=new Command{Route=route.Substring(5),Body=Encoding.UTF8.GetString(bytes)};
-        if(!queue.TryAdd(command)) { Code(s,409); return; }
-        while(!command.Done.Wait(250)) if(closed) return;
-        Reply(s,200,"application/json",Status(null));
+        lock(queue) {
+            bool update=command.Route=="update";
+            if(closed || updating || (update && (Loading || active!=0)) || !queue.TryAdd(command)) {
+                Code(s,409); return;
+            }
+            active++;
+            updating=update;
+        }
+        try {
+            while(!command.Done.Wait(250)) if(closed) return;
+            Reply(s,200,"application/json",Status(null));
+        } finally {
+            lock(queue) {
+                if(command.CloseAfterReply) Close();
+                active--;
+                if(command.Route=="update") updating=false;
+            }
+        }
     }
 }
