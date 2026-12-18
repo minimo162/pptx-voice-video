@@ -295,6 +295,11 @@ public sealed class VideoSession : IDisposable {
     readonly string token;
     string home,host;
     TcpListener listener;
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
+    readonly object browserGate=new object();
+    Process browser;
+    IntPtr window;
+    long attached;
     long pulse;
     volatile bool closed;
     int active;
@@ -343,7 +348,33 @@ public sealed class VideoSession : IDisposable {
         TerminateJobObject(job, 0);
         CloseHandle(job);
     }
-    public bool Expired { get { return closed || DateTime.UtcNow.Ticks-Interlocked.Read(ref pulse)>TimeSpan.FromSeconds(15).Ticks; } }
+    public void AttachBrowser(Process process) {
+        lock(browserGate) {
+            browser=process;
+            attached=DateTime.UtcNow.Ticks;
+        }
+    }
+    public bool Expired {
+        get {
+            lock(browserGate) {
+                if(closed) return true;
+                long now=DateTime.UtcNow.Ticks;
+                if(browser==null) return now-Interlocked.Read(ref pulse)>TimeSpan.FromSeconds(15).Ticks;
+
+                browser.Refresh();
+                bool captured=window!=IntPtr.Zero;
+                if(browser.HasExited) {
+                    // Before the first window, Edge may hand off to another process.
+                    return captured || now-Math.Max(attached,Interlocked.Read(ref pulse))>TimeSpan.FromSeconds(60).Ticks;
+                }
+                if(captured && IsWindow(window)) return false;
+                IntPtr current=browser.MainWindowHandle;
+                if(current==IntPtr.Zero) return captured || now-attached>=TimeSpan.FromSeconds(60).Ticks;
+                window=current;
+                return false;
+            }
+        }
+    }
     public Command Next() {
         Command c;
         return queue.TryTake(out c,200)?c:null;
@@ -429,6 +460,7 @@ public sealed class VideoSession : IDisposable {
             (headers.TryGetValue("Origin",out value) && value!="http://"+host)) { Code(s,403); return; }
         if(method=="GET" && route=="/") { Reply(s,200,"text/html; charset=utf-8",Encoding.UTF8.GetBytes(home)); return; }
         if(!headers.TryGetValue("X-Token",out value) || value!=token) { Code(s,403); return; }
+        Interlocked.Exchange(ref pulse,DateTime.UtcNow.Ticks);
         if(method=="GET") {
             if(route=="/api/status") { Reply(s,200,"application/json",Status(null)); return; }
             if(Regex.IsMatch(route,@"^/api/(?:[0-9a-f]{64}\.wav|[0-9a-f]{32}-[0-9]+\.png)$")) {
@@ -441,7 +473,6 @@ public sealed class VideoSession : IDisposable {
             Code(s,200); return;
         }
         if(method=="POST" && route=="/api/heartbeat") {
-            Interlocked.Exchange(ref pulse,DateTime.UtcNow.Ticks);
             Code(s,200); return;
         }
         if(method!="POST" || !Regex.IsMatch(route,@"^/api/(open|load|dict|audio|export|reveal|update)$")) { Code(s,404); return; }
