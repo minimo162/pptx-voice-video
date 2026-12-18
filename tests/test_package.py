@@ -13,26 +13,26 @@ SCRIPT = 'Invoke-PptxVoiceVideo.ps1'
 
 
 class Package(unittest.TestCase):
-    def test_archives(self):
-        for name in ('PptxVoiceVideo.zip', 'PptxVoiceVideo-v1.1.0.zip'):
-            path = ROOT / 'dist' / name
-            with self.subTest(name=name), ZipFile(path) as archive:
-                digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                self.assertEqual(path.with_suffix('.zip.sha256').read_text(encoding='ascii'),
-                                 f'{digest}  {name}\n')
-                names = archive.namelist()
-                self.assertEqual([n for n in names if not n.startswith('app/')], [CMD])
-                self.assertTrue({'app/' + SCRIPT, 'app/index.html', 'app/runtime/Local.dll',
-                                 'app/runtime/vv-tts.exe'} <= set(names))
-                self.assertEqual(archive.read('app/dictionary.json'), b'[]')
-                cmd = archive.read(CMD)
-                self.assertTrue(cmd.isascii())
-                self.assertNotRegex(cmd.replace(b'\r\n', b''), rb'[\r\n]')
-                # ZIP local time has two-second granularity. Allow time for compression and copy.
-                built = datetime.fromtimestamp(path.stat().st_mtime)
-                for entry in archive.infolist():
-                    age = built - datetime(*entry.date_time)
-                    self.assertTrue(0 <= age.total_seconds() < 300, (entry.filename, age))
+    def test_archive(self):
+        name = 'PptxVoiceVideo.zip'
+        path = ROOT / 'dist' / name
+        with ZipFile(path) as archive:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            self.assertEqual(path.with_suffix('.zip.sha256').read_text(encoding='ascii'),
+                             f'{digest}  {name}\n')
+            names = archive.namelist()
+            self.assertEqual([n for n in names if not n.startswith('app/')], [CMD])
+            self.assertTrue({'app/' + SCRIPT, 'app/index.html', 'app/runtime/Local.dll',
+                             'app/runtime/vv-tts.exe'} <= set(names))
+            self.assertEqual(archive.read('app/dictionary.json'), b'[]')
+            cmd = archive.read(CMD)
+            self.assertTrue(cmd.isascii())
+            self.assertNotRegex(cmd.replace(b'\r\n', b''), rb'[\r\n]')
+            # ZIP local time has two-second granularity. Allow time for compression.
+            built = datetime.fromtimestamp(path.stat().st_mtime)
+            for entry in archive.infolist():
+                age = built - datetime(*entry.date_time)
+                self.assertTrue(0 <= age.total_seconds() < 300, (entry.filename, age))
 
     def test_launcher_priority(self):
         for packaged in (False, True):

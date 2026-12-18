@@ -1,6 +1,6 @@
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
-import hashlib, shutil, tempfile, time
+import hashlib, tempfile, time
 
 files = ['動画をつくる.cmd', 'Invoke-PptxVoiceVideo.ps1', 'index.html']
 files += ['runtime/'+x for x in (
@@ -30,10 +30,6 @@ with tempfile.TemporaryDirectory(dir=dist) as tmp:
         if z.namelist()!=names+[dictionary] or z.testzip() or z.read(dictionary)!=b'[]':
             raise ValueError('ZIP verification failed')
     stage.replace(target)
-VERSION = '1.1.0'
-versioned = dist/f'PptxVoiceVideo-v{VERSION}.zip'
-shutil.copyfile(target, versioned)
 digest = hashlib.sha256(target.read_bytes()).hexdigest()
-for archive in (target, versioned):
-    archive.with_suffix('.zip.sha256').write_text(digest+'  '+archive.name+'\n', encoding='ascii')
+target.with_suffix('.zip.sha256').write_text(digest+'  '+target.name+'\n', encoding='ascii')
 print('PASS ZIP CRC', len(files)+1, target.stat().st_size, digest)
