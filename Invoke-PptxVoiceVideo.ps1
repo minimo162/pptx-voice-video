@@ -7,7 +7,7 @@ param(
     [switch]$Launch,
     [ValidateSet(0.9,1,1.1,1.2)][double]$SpeedScale=1
 )
-$AppVersion='0.0.5'
+$AppVersion='0.0.6'
 $RuntimeEpoch=1
 $ErrorActionPreference = 'Stop'
 
@@ -583,7 +583,7 @@ try {
 } catch {
     if(!$NoUi){
         [void][Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms')
-        [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,'パワポから動画をつくる')
+        [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,'パワポ読み上げ動画')
     }
     throw
 }

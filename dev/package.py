@@ -56,7 +56,7 @@ if not cmd.isascii() or b'\n' in cmd.replace(b'\r\n', b''):
     raise ValueError('Launcher encoding')
 dist = Path('dist')
 dist.mkdir(exist_ok=True)
-target = dist/'PptxVoiceVideo.zip'
+target = dist/'パワポ読み上げ動画.zip'
 built = time.localtime()[:6]
 names = [files[0]] + ['app/'+f for f in files[1:]]
 dictionary = 'app/dictionary.json'
@@ -72,5 +72,5 @@ with tempfile.TemporaryDirectory(dir=dist) as tmp:
     public_update(stage, Path(tmp))
     stage.replace(target)
 digest = hashlib.sha256(target.read_bytes()).hexdigest()
-target.with_suffix('.zip.sha256').write_text(digest+'  '+target.name+'\n', encoding='ascii')
+target.with_suffix('.zip.sha256').write_text(digest+'  '+target.name+'\n', encoding='utf-8')
 print('PASS ZIP CRC', len(files)+1, target.stat().st_size, digest)

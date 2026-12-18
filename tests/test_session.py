@@ -60,7 +60,7 @@ class Session(unittest.TestCase):
 
     def test_edge_session(self):
         existing = [p for p in psutil.process_iter(['name']) if (p.info['name'] or '').lower() == 'powerpnt.exe']
-        with ZipFile(ROOT/'dist/PptxVoiceVideo.zip') as archive:
+        with ZipFile(ROOT/'dist/パワポ読み上げ動画.zip') as archive:
             archive.extractall(self.root)
         app = self.root/'app'
         html = app/'index.html'
