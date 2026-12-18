@@ -2,6 +2,12 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
 $root=Split-Path $PSScriptRoot
+python -X utf8 "$PSScriptRoot\test_package.py"
+if($LASTEXITCODE){throw 'Package checks failed'}
+function Get-SessionDirectories {
+    Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'pptx_vv_*' | ForEach-Object FullName
+}
+$priorDirs=@(Get-SessionDirectories)
 $work=Join-Path $root ('out\'+[guid]::NewGuid())
 [void][IO.Directory]::CreateDirectory($work)
 $existing=@(Get-Process POWERPNT,vv-tts -ErrorAction SilentlyContinue)
@@ -10,7 +16,7 @@ $powerPoints=@($existing | Where-Object ProcessName -eq 'POWERPNT')
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory("$root\dist\PptxVoiceVideo.zip",$work)
-    $ast=[Management.Automation.Language.Parser]::ParseFile("$work\Invoke-PptxVoiceVideo.ps1",[ref]$null,[ref]$null)
+    $ast=[Management.Automation.Language.Parser]::ParseFile("$work\app\Invoke-PptxVoiceVideo.ps1",[ref]$null,[ref]$null)
     foreach($name in 'Update-Notes','Convert-Yomi','Get-WavSeconds'){
         $fn=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
         . ([scriptblock]::Create($fn.Extent.Text))
@@ -46,6 +52,9 @@ try {
     }
     if($extra.Count){throw "Unexpected processes $($extra.Id)"}
     Write-Output 'PASS new PowerPoint/worker processes 0'
+    $left=@(Get-SessionDirectories | Where-Object {$_ -notin $priorDirs})
+    if($left.Count){throw "Session directories left: $left"}
+    Write-Output 'PASS new pptx_vv_* directories 0'
 }
 foreach($process in $powerPoints){
     if($process.HasExited){throw "Existing PowerPoint exited: $($process.Id)"}

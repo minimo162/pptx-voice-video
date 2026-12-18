@@ -8,9 +8,13 @@ with subprocess.Popen(['cmd.exe','/d','/c',str(root/'動画をつくる.cmd'),'-
                       cwd=root, stdout=subprocess.PIPE) as app:
     base, token = app.stdout.readline().decode('ascii').strip().split('#')
     assert base.startswith('http://127.0.0.1:')
-    assert b'X-Token' in urlopen(base, timeout=5).read()
-    urlopen(Request(base+'api/close', data=b'', headers={'X-Token':token}), timeout=5).close()
-    assert app.wait(25)==0
+    try:
+        html = urlopen(base, timeout=5).read().decode('utf-8')
+        assert 'X-Token' in html
+        assert 'フォルダ内の『動画をつくる』（動画をつくる.cmd）をダブルクリックして起動してください' in html
+    finally:
+        urlopen(Request(base+'api/close', data=b'', headers={'X-Token':token}), timeout=5).close()
+        assert app.wait(25)==0
 print('PASS extracted launcher HTTP')
 
 buf = io.BytesIO()
@@ -20,7 +24,7 @@ with wave.open(buf,'wb') as w:
 raw = buf.getvalue()
 (root/'odd.wav').write_bytes(raw[:4]+struct.pack('<I',len(raw)+4)+raw[8:12]+b'JUNK\x03\0\0\0abc\0'+raw[12:])
 phrase = 'これは動画の読み上げテストです。'
-with subprocess.Popen([root/'runtime/vv-tts.exe','--worker'], stdin=subprocess.PIPE,
+with subprocess.Popen([root/'app/runtime/vv-tts.exe','--worker'], stdin=subprocess.PIPE,
                       stdout=subprocess.PIPE, stderr=root.joinpath('worker.log').open('wb')) as p:
     def speech(key, speed, text=phrase):
         path = root/(key+'.wav')

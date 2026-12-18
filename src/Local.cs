@@ -26,6 +26,75 @@ public sealed class PickerOwner : System.Windows.Forms.IWin32Window {
     }
 }
 
+public static class ShellReveal {
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr pid);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr window);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window,int command);
+
+    static void Activate(IntPtr window) {
+        if(IsIconic(window)) ShowWindowAsync(window,9); // SW_RESTORE
+        var active=GetForegroundWindow();
+        if(active==window || SetForegroundWindow(window)) return;
+        // Edge owns the last user input. Share input only while raising the selected folder.
+        uint current=GetCurrentThreadId();
+        uint foreground=GetWindowThreadProcessId(active,IntPtr.Zero);
+        uint target=GetWindowThreadProcessId(window,IntPtr.Zero);
+        bool linked=foreground!=0 && AttachThreadInput(current,foreground,true);
+        bool joined=target!=foreground && AttachThreadInput(current,target,true);
+        try {
+            BringWindowToTop(window);
+            SetForegroundWindow(window);
+        } finally {
+            if(joined) AttachThreadInput(current,target,false);
+            if(linked) AttachThreadInput(current,foreground,false);
+        }
+    }
+
+    static bool TrySelect(dynamic shell, string path, bool verify) {
+        foreach(dynamic window in shell.Windows()) {
+            try {
+                if(!String.Equals(Path.GetFileName((string)window.FullName),"explorer.exe",StringComparison.OrdinalIgnoreCase)) continue;
+                dynamic view=window.Document;
+                if(!String.Equals((string)view.Folder.Self.Path,Path.GetDirectoryName(path),StringComparison.OrdinalIgnoreCase)) continue;
+                var handle=new IntPtr((int)window.HWND);
+                Activate(handle);
+                dynamic items=view.SelectedItems();
+                if(items.Count!=1 || !String.Equals((string)items.Item(0).Path,path,StringComparison.OrdinalIgnoreCase)) {
+                    // /select can open the right folder without selecting the file.
+                    dynamic file=view.Folder.ParseName(Path.GetFileName(path));
+                    if(file!=null) view.SelectItem(file,1|4|8|16); // select, deselect others, ensure visible, focus
+                    return !verify && file!=null;
+                }
+                return !verify || (!IsIconic(handle) && GetForegroundWindow()==handle);
+            } catch(COMException) {
+                // The shell can discard a window while it is being enumerated.
+                continue;
+            }
+        }
+        return false;
+    }
+
+    public static bool Select(string path) {
+        return TrySelect(Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application",true)),path,false);
+    }
+
+    public static bool ActivateSelection(string path) {
+        var shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application",true));
+        var timer=Stopwatch.StartNew();
+        while(timer.ElapsedMilliseconds<4000) {
+            if(TrySelect(shell,path,true)) return true;
+            Thread.Sleep(75);
+        }
+        return false;
+    }
+}
+
 public sealed class VideoSession : IDisposable {
     [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr CreateJobObject(IntPtr attrs,string name);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetInformationJobObject(IntPtr job,int type,IntPtr info,int size);

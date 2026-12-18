@@ -247,7 +247,7 @@ function Invoke-Deck([string]$path,[bool]$export) {
         }
     }
     if($export -and [IO.Path]::GetExtension($output) -ine '.mp4'){throw '出力先には .mp4 を指定してください。'}
-    Publish-State 'パワポを読み込んでいます'
+    Publish-State $(if($export){'音声準備中…'}else{'読み込んでいます…'})
 try {
     $stream = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
     try {
@@ -271,12 +271,12 @@ try {
             $png="$version-$slideId.png"
             $slide.Export((Join-Path $directory $png),'PNG',640)
             $rows.Add(@{id=$slideId;note=(Get-SpeakerNotes $slide);png=$png})
-            Publish-State "$number 枚目を読み込みました"
+            Publish-State "読み込んでいます… ($number 枚)"
             continue
         }
         $row=$state.slides[$number-1]
         if($row.id -ne $slideId -or $row.note -cne (Get-SpeakerNotes $slide)){throw '資料が変わりました。再読込してください。'}
-        Publish-State "$number / $($state.slides.Count) 枚目の音声を準備しています"
+        Publish-State "音声準備中 ($number/$($state.slides.Count))…"
         if ($firstVisible) {
             $page = $presentation.PageSetup
             $box = $slide.Shapes.AddTextbox(1, ($page.SlideWidth - 200), ($page.SlideHeight - 26), 194, 22)
@@ -310,12 +310,12 @@ try {
     }
     if($number -ne $state.slides.Count){throw '枚数が変わりました。再読込してください。'}
     $video=Join-Path $directory "$version.mp4"
-    Publish-State '動画を書き出しています'
+    Publish-State '動画書き出し中 (0秒)…'
     $presentation.CreateVideo($video, $true, 3, 1080, 30, 90)
     do {
         Start-Sleep -Seconds 1
         $status = [int]$presentation.CreateVideoStatus
-        Publish-State ("動画を書き出しています　{0:F0} 秒" -f $watch.Elapsed.TotalSeconds)
+        Publish-State ("動画書き出し中 ({0:F0}秒)…" -f $watch.Elapsed.TotalSeconds)
     } while ($status -in 1,2)
     if ($status -eq 4) { throw 'PowerPoint の動画書き出しに失敗しました。' }
     if ($status -ne 3) { throw "CreateVideoStatus=$status" }
@@ -363,7 +363,13 @@ function Invoke-Action($route,$body) {
             load {Invoke-Deck $script:source $false}
             reveal {
                 if(!$script:exported -or ![IO.File]::Exists($script:exported)){throw '動画が見つかりません。もう一度書き出してください。'}
-                Start-Process -FilePath explorer.exe -ArgumentList ('/select,"'+$script:exported+'"')
+                if(![ShellReveal]::Select($script:exported)){
+                    Write-Host 'Shell selection failed, using explorer /select'
+                    Start-Process -FilePath explorer.exe -ArgumentList ('/select,"'+$script:exported+'"')
+                }
+                if(![ShellReveal]::ActivateSelection($script:exported)){
+                    throw '動画を選択したフォルダを前面に表示できませんでした。'
+                }
             }
             dict {
                 if($body.rules -isnot [array]){throw '辞書の形式を確認してください。'}
@@ -385,7 +391,7 @@ function Invoke-Action($route,$body) {
                 if($route -eq 'audio') {
                     $row=$state.slides | Where-Object {$_.id -eq $body.id}
                     if(!$row.yomi.text){throw 'ノートが空です。パワポに入力して再読込してください。'}
-                    Publish-State '試聴用の音声を作っています'
+                    Publish-State '音声を作成中…'
                     $state.audio=[IO.Path]::GetFileName((Get-Speech $row))
                     $message='試聴できます'
                 } else {
@@ -494,7 +500,7 @@ try {
         }
         if($state.slides.Count -and !$state.changed -and (Get-Stamp $script:source) -ne $script:loadedStamp) {
             $state.changed=$true
-            Publish-State '資料が更新されました。再読込してください。'
+            Publish-State '資料が更新されました。'
         }
     }
 } finally {
@@ -509,9 +515,13 @@ try {
     if($browser){[void]$browser.WaitForExit(500);$browser.Dispose()}
     if($script:voice){$script:voice.Dispose()}
     if($active){$active.Dispose()}
-    for($i=0;$i -lt 15;$i++) {
-        try {if([IO.Directory]::Exists($directory)){[IO.Directory]::Delete($directory,$true)};break}
-        catch {Start-Sleep -Milliseconds 100}
+    for($i=0;$i -lt 30;$i++) {
+        if(![IO.Directory]::Exists($directory)){break}
+        try {[IO.Directory]::Delete($directory,$true);break}
+        catch [IO.IOException], [UnauthorizedAccessException] {
+            if(![IO.Directory]::Exists($directory)){break}
+            Start-Sleep -Milliseconds 150
+        }
     }
     if([IO.Directory]::Exists($directory)){
         try {Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue} catch {}
