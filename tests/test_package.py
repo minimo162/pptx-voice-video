@@ -17,11 +17,11 @@ SCRIPT = 'Invoke-PptxVoiceVideo.ps1'
 
 class Package(unittest.TestCase):
     def test_archive(self):
-        name = 'PptxVoiceVideo.zip'
+        name = 'パワポ読み上げ動画.zip'
         path = ROOT / 'dist' / name
         with ZipFile(path) as archive:
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            self.assertEqual(path.with_suffix('.zip.sha256').read_text(encoding='ascii'),
+            self.assertEqual(path.with_suffix('.zip.sha256').read_text(encoding='utf-8'),
                              f'{digest}  {name}\n')
             names = archive.namelist()
             self.assertEqual([n for n in names if not n.startswith('app/')], [CMD])
@@ -45,7 +45,7 @@ class Package(unittest.TestCase):
         self.assertCountEqual([p.name for p in folder.iterdir()],
                               [asset, 'manifest.json', 'SHA256SUMS.txt'])
         names = ['app/' + SCRIPT, 'app/index.html', 'app/runtime/Local.dll', 'app/runtime/vv-tts.exe']
-        with ZipFile(folder / asset) as archive, ZipFile(ROOT / 'dist/PptxVoiceVideo.zip') as full:
+        with ZipFile(folder / asset) as archive, ZipFile(ROOT / 'dist/パワポ読み上げ動画.zip') as full:
             self.assertCountEqual(archive.namelist(), names)
             for name in names:
                 self.assertTrue(archive.read(name))
@@ -55,19 +55,19 @@ class Package(unittest.TestCase):
         self.assertCountEqual((folder / 'SHA256SUMS.txt').read_text('ascii').splitlines(),
                               [f'{digest}  {name}' for name, digest in hashes.items()])
         manifest = json.loads((folder / 'manifest.json').read_bytes())
-        self.assertEqual(manifest, dict(version='0.0.5', minRuntime=1, asset=asset,
+        self.assertEqual(manifest, dict(version='0.0.6', minRuntime=1, asset=asset,
                                         sha256=hashes[asset], size=(folder / asset).stat().st_size))
 
     def test_version_source_and_public_scan(self):
         with tempfile.TemporaryDirectory(dir=ROOT/'tests') as tmp:
             base = Path(tmp)
-            with ZipFile(ROOT / 'dist/PptxVoiceVideo.zip') as full:
+            with ZipFile(ROOT / 'dist/パワポ読み上げ動画.zip') as full:
                 for name in full.namelist():
                     target = base / name.removeprefix('app/')
                     target.parent.mkdir(exist_ok=True, parents=True)
                     target.write_bytes(full.read(name) if not name.startswith('app/runtime/') else b'x')
             script = base / SCRIPT
-            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.5(?=['\"])", rb"\g<1>2.3.4",
+            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.6(?=['\"])", rb"\g<1>2.3.4",
                                     script.read_bytes())
             self.assertEqual(count, 1)
             source, count = re.subn(rb"(?m)^(\$RuntimeEpoch\s*=\s*)1\b", rb"\g<1>7", source)

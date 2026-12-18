@@ -15,7 +15,7 @@ $before=@($existing | ForEach-Object Id)
 $powerPoints=@($existing | Where-Object ProcessName -eq 'POWERPNT')
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory("$root\dist\PptxVoiceVideo.zip",$work)
+    [IO.Compression.ZipFile]::ExtractToDirectory("$root\dist\パワポ読み上げ動画.zip",$work)
     $ast=[Management.Automation.Language.Parser]::ParseFile("$work\app\Invoke-PptxVoiceVideo.ps1",[ref]$null,[ref]$null)
     foreach($name in 'Update-Notes','Convert-Yomi','Get-WavSeconds'){
         $fn=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
