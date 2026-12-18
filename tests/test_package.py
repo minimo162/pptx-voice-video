@@ -28,6 +28,8 @@ class Package(unittest.TestCase):
             self.assertTrue({'app/' + SCRIPT, 'app/index.html', 'app/runtime/Local.dll',
                              'app/runtime/vv-tts.exe'} <= set(names))
             self.assertEqual(archive.read('app/dictionary.json'), b'[]')
+            for source in ('index.html', SCRIPT):
+                self.assertEqual(archive.read('app/' + source), (ROOT / source).read_bytes())
             cmd = archive.read(CMD)
             self.assertTrue(cmd.isascii())
             self.assertNotRegex(cmd.replace(b'\r\n', b''), rb'[\r\n]')
@@ -53,7 +55,7 @@ class Package(unittest.TestCase):
         self.assertCountEqual((folder / 'SHA256SUMS.txt').read_text('ascii').splitlines(),
                               [f'{digest}  {name}' for name, digest in hashes.items()])
         manifest = json.loads((folder / 'manifest.json').read_bytes())
-        self.assertEqual(manifest, dict(version='0.0.4', minRuntime=1, asset=asset,
+        self.assertEqual(manifest, dict(version='0.0.5', minRuntime=1, asset=asset,
                                         sha256=hashes[asset], size=(folder / asset).stat().st_size))
 
     def test_version_source_and_public_scan(self):
@@ -65,7 +67,7 @@ class Package(unittest.TestCase):
                     target.parent.mkdir(exist_ok=True, parents=True)
                     target.write_bytes(full.read(name) if not name.startswith('app/runtime/') else b'x')
             script = base / SCRIPT
-            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.4(?=['\"])", rb"\g<1>2.3.4",
+            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.5(?=['\"])", rb"\g<1>2.3.4",
                                     script.read_bytes())
             self.assertEqual(count, 1)
             source, count = re.subn(rb"(?m)^(\$RuntimeEpoch\s*=\s*)1\b", rb"\g<1>7", source)

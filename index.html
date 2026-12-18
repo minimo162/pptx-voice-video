@@ -337,6 +337,19 @@
     box-shadow: 0 6px 20px rgba(34, 38, 45, .14);
     font-size: 13px;
   }
+  #term-impact, #word-impact {
+    margin: 0;
+    min-height: 2lh;
+    color: var(--ink-2);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  #term-impact { flex: 0 0 100%; }
+  .impact-warn { display: block; color: var(--warn); }
+  #word-impact { flex: none; margin-bottom: 4px; }
+  @media (min-width: 360px) and (max-width: 959px), (min-width: 1280px) {
+    #word-impact { min-height: 1lh; }
+  }
   #quick #term { flex-basis: 100%; }
   #quick input { flex: 1 0 120px; }
 
@@ -614,6 +627,7 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
           <div id="note" tabindex="0"></div>
           <form id="quick" hidden>
             <input id="term" aria-label="選択した単語" required pattern=".*\S.*">
+            <p id="term-impact" aria-live="polite"></p>
             <label for="pronounce">読み</label>
             <input id="pronounce" required pattern=".*\S.*" placeholder="読み方を入力">
             <button class="btn-tonal">全スライドに登録</button>
@@ -629,6 +643,7 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
           <button class="btn-tonal" id="save">追加</button>
           <button type="button" id="cancel" hidden>取消</button>
         </form>
+        <p id="word-impact" aria-live="polite"></p>
         <div id="undo" role="status" hidden><span id="deleted"></span><button id="restore">元に戻す</button></div>
         <div id="rules"></div>
       </section>
@@ -823,9 +838,70 @@ function select(i){
   }else $('note').textContent='「パワポを選ぶ」から .pptx を開くと、ここで発音を確認できます。'
   controls()
 }
+function previewRuleImpact(candidateWord){
+  const slides=[]
+  let totalHits=0
+  if(!candidateWord)return {totalHits,slideCount:0,slides}
+  const words=state.rules.map(r=>r.word).filter(word=>word!==candidateWord)
+  words.push(candidateWord)
+  // Convert-Yomi と同じく、同じ位置では長い語を先に採用する。
+  words.sort((a,b)=>b.length-a.length)
+  for(const [i,{note}] of state.slides.entries()){
+    if(!note.includes(candidateWord))continue
+    const matches=words.filter(word=>note.includes(word))
+    const before=totalHits
+    let offset=0
+    while(offset<note.length){
+      let next=note.length,hit=''
+      for(const word of matches){
+        const pos=note.indexOf(word,offset)
+        if(pos>=0&&pos<next){
+          next=pos
+          hit=word
+          if(pos===offset)break
+        }
+      }
+      if(!hit)break
+      if(hit===candidateWord)totalHits++
+      offset=next+hit.length
+    }
+    if(totalHits>before)slides.push(i+1)
+  }
+  return {totalHits,slideCount:slides.length,slides}
+}
+function slideList(nums){
+  return 'スライド '+(nums.length<=3?nums.join(', '):nums.slice(0,2).join(', ')+' ほか計'+nums.length+'枚')
+}
+function impactText(word){
+  const {totalHits,slideCount,slides}=previewRuleImpact(word)
+  if(!totalHits)return {text:'',warn:false}
+  const local=slideCount===1&&slides[0]===selected+1
+  const text=local?'このスライドの '+totalHits+'箇所に効きます':
+    '全 '+totalHits+'箇所（'+slideList(slides)+'）に効きます'
+  return {text,warn:[...word].length<=2&&(totalHits>1||!local)}
+}
+function showTermImpact(){
+  const {text,warn}=impactText($('term').value.trim())
+  const area=$('term-impact')
+  area.replaceChildren(node('span',text))
+  if(warn)area.append(node('span','読み分けたいときは前後の文字ごと選びます','impact-warn'))
+}
+function showWordImpact(){
+  const area=$('word-impact'),word=$('word').value.trim()
+  if(!word||!state?.slides.length){
+    area.textContent=''
+    return
+  }
+  const {totalHits,slides}=previewRuleImpact(word)
+  area.textContent=totalHits?'この資料で '+totalHits+'箇所（'+slideList(slides)+'）に該当':
+    'この資料での該当 0箇所（次回以降も共通適用）'
+}
+$('term').oninput=showTermImpact
+$('word').oninput=showWordImpact
 function edit(i){
   editing=i
   $('word').value=state.rules[i]?.word||''
+  showWordImpact()
   $('reading').value=state.rules[i]?.reading||''
   $('save').textContent=i<0?'追加':'保存'
   $('cancel').hidden=i<0
@@ -888,6 +964,7 @@ async function render(next){
     for(const url of old)URL.revokeObjectURL(url)
   }
   dictionary()
+  showWordImpact()
   select(selected)
   timings()
   if(state.error||state.changed)notify(state.error||'資料が更新されました。',true)
@@ -973,21 +1050,21 @@ $('note').onmouseup=e=>{
   const quick=$('quick'),card=quick.parentElement.getBoundingClientRect()
   const anchor=selection.getRangeAt(0).getBoundingClientRect()
   $('term').value=word
+  showTermImpact()
   $('pronounce').value=state.rules.find(r=>r.word===word)?.reading||''
   quick.hidden=false
   quick.style.left=Math.max(8,Math.min(anchor.left-card.left,card.width-quick.offsetWidth-10))+'px'
   const below=anchor.bottom-card.top+4
   const above=anchor.top-card.top-quick.offsetHeight-4
-  const top=below+quick.offsetHeight>card.height&&above>=0?above:below
+  const deskTop=quick.closest('.desk').getBoundingClientRect().top
+  const top=below+quick.offsetHeight>card.height&&card.top+above>=deskTop?above:below
   quick.style.top=top+'px'
-  if(top+quick.offsetHeight+10>card.height)quick.parentElement.style.minHeight=(top+quick.offsetHeight+10)+'px'
   $('pronounce').focus({preventScroll:true})
   quick.scrollIntoView({block:'nearest'})
 }
 function dismiss(){
   if($('quick').hidden)return
   $('quick').hidden=true
-  $('quick').parentElement.style.minHeight=''
   getSelection().removeAllRanges()
 }
 $('dismiss').onclick=dismiss
