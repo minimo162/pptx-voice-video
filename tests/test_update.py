@@ -96,14 +96,14 @@ class Update(unittest.TestCase):
             full.extractall(self.root)
         self.app = self.root/'app'
         self.manifest = self.release.copy()
-        self.assertEqual(self.manifest['version'], '0.0.3')
+        self.assertEqual(self.manifest['version'], '0.0.4')
         self.old = {}
         for name in FILES:
             target = self.app/name
             data = target.read_bytes()
             self.assertEqual(data, self.new[name])
             if name == SCRIPT:
-                data, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.3(?=['\"])",
+                data, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.4(?=['\"])",
                                       rb"\g<1>0.0.2", data)
                 self.assertEqual(count, 1)
             else:
@@ -215,7 +215,7 @@ class Update(unittest.TestCase):
                 self.resume.set()
             self.assertEqual(pending.result()[0], 200)
         self.assertEqual(self.process.wait(10), 0)
-        self.assertIn(b'UPDATED 0.0.3', self.process.stdout.read().splitlines())
+        self.assertIn(b'UPDATED 0.0.4', self.process.stdout.read().splitlines())
         self.check_files(self.app, self.new)
         self.check_files(self.app/'_backup', self.old)
 
