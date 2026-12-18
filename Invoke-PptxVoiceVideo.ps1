@@ -7,7 +7,7 @@ param(
     [switch]$Launch,
     [ValidateSet(0.9,1,1.1,1.2)][double]$SpeedScale=1
 )
-$AppVersion='0.0.3'
+$AppVersion='0.0.4'
 $RuntimeEpoch=1
 $ErrorActionPreference = 'Stop'
 
@@ -475,7 +475,6 @@ if($Launch -and !$NoUi -and !$NoBrowser){
     return
 }
 $browser=$null
-$browserReady=$false
 $session=$null
 Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object Name -in 'Invoke-PptxVoiceVideo.ps1','動画をつくる.cmd','dictionary.json','index.html' | Unblock-File -ErrorAction SilentlyContinue
 Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'runtime') -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
@@ -526,10 +525,11 @@ try {
     if($NoBrowser){Write-Output $url}
     else {
         $edge=Resolve-Path -LiteralPath (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
-        $argsEdge='--no-first-run --no-default-browser-check --disable-sync --disable-background-networking --user-data-dir="'+$directory+'\browser" --app="'+$url+'"'
+        $argsEdge='--no-first-run --no-default-browser-check --disable-sync --disable-background-networking --disable-background-mode --user-data-dir="'+$directory+'\browser" --app="'+$url+'"'
         $info=[Diagnostics.ProcessStartInfo]::new($edge.Path,$argsEdge)
         $info.UseShellExecute=$false
         $browser=$session.Start($info)
+        $session.AttachBrowser($browser)
     }
     if($script:source){Invoke-Action load $null}
     $session.Loading=$false
@@ -541,12 +541,6 @@ try {
                 $state.update=@{available=$true;version=$update.Release;compatible=$update.Compatible}
                 Publish-State $state.message
             }
-        }
-        if($browser){
-            $browser.Refresh()
-            if($browser.HasExited){
-                if($browserReady){break}
-            } elseif($browser.MainWindowHandle -ne [IntPtr]::Zero){$browserReady=$true}
         }
         $command=$session.Next()
         if($command) {

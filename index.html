@@ -1088,9 +1088,6 @@ async function poll(){
   finally{setTimeout(poll,pending?250:800)}
 }
 if(launched){
-  window.addEventListener('pagehide',event=>{
-    if(!event.persisted)fetch('/api/close',{method:'POST',headers:{'X-Token':token},keepalive:true}).catch(()=>{})
-  })
   setInterval(()=>api('heartbeat',{}).catch(e=>report(e)),3000)
   poll()
 }

@@ -53,7 +53,7 @@ class Package(unittest.TestCase):
         self.assertCountEqual((folder / 'SHA256SUMS.txt').read_text('ascii').splitlines(),
                               [f'{digest}  {name}' for name, digest in hashes.items()])
         manifest = json.loads((folder / 'manifest.json').read_bytes())
-        self.assertEqual(manifest, dict(version='0.0.3', minRuntime=1, asset=asset,
+        self.assertEqual(manifest, dict(version='0.0.4', minRuntime=1, asset=asset,
                                         sha256=hashes[asset], size=(folder / asset).stat().st_size))
 
     def test_version_source_and_public_scan(self):
@@ -65,7 +65,7 @@ class Package(unittest.TestCase):
                     target.parent.mkdir(exist_ok=True, parents=True)
                     target.write_bytes(full.read(name) if not name.startswith('app/runtime/') else b'x')
             script = base / SCRIPT
-            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.3(?=['\"])", rb"\g<1>2.3.4",
+            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.4(?=['\"])", rb"\g<1>2.3.4",
                                     script.read_bytes())
             self.assertEqual(count, 1)
             source, count = re.subn(rb"(?m)^(\$RuntimeEpoch\s*=\s*)1\b", rb"\g<1>7", source)
