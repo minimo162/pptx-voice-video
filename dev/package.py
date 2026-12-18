@@ -1,6 +1,6 @@
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
-import hashlib, shutil, tempfile
+import hashlib, shutil, tempfile, time
 
 files = ['動画をつくる.cmd', 'Invoke-PptxVoiceVideo.ps1', 'index.html']
 files += ['runtime/'+x for x in (
@@ -17,17 +17,23 @@ if not cmd.isascii() or b'\n' in cmd.replace(b'\r\n', b''):
 dist = Path('dist')
 dist.mkdir(exist_ok=True)
 target = dist/'PptxVoiceVideo.zip'
+built = time.localtime()[:6]
+names = [files[0]] + ['app/'+f for f in files[1:]]
+dictionary = 'app/dictionary.json'
 with tempfile.TemporaryDirectory(dir=dist) as tmp:
     stage = Path(tmp)/target.name
     with ZipFile(stage,'w') as z:
-        for f in files:
-            z.writestr(ZipInfo(f), Path(f).read_bytes(), ZIP_DEFLATED, 3)
-        z.writestr(ZipInfo('dictionary.json'), b'[]')
+        for f, name in zip(files, names, strict=True):
+            z.writestr(ZipInfo(name, built), Path(f).read_bytes(), ZIP_DEFLATED, 3)
+        z.writestr(ZipInfo(dictionary, built), b'[]')
     with ZipFile(stage) as z:
-        if z.namelist()!=files+['dictionary.json'] or z.testzip() or z.read('dictionary.json')!=b'[]':
+        if z.namelist()!=names+[dictionary] or z.testzip() or z.read(dictionary)!=b'[]':
             raise ValueError('ZIP verification failed')
     stage.replace(target)
-shutil.copyfile(target, dist/'PptxVoiceVideo-v1.0.0.zip')
+VERSION = '1.1.0'
+versioned = dist/f'PptxVoiceVideo-v{VERSION}.zip'
+shutil.copyfile(target, versioned)
 digest = hashlib.sha256(target.read_bytes()).hexdigest()
-target.with_suffix('.zip.sha256').write_text(digest+'  '+target.name+'\n', encoding='ascii')
+for archive in (target, versioned):
+    archive.with_suffix('.zip.sha256').write_text(digest+'  '+archive.name+'\n', encoding='ascii')
 print('PASS ZIP CRC', len(files)+1, target.stat().st_size, digest)

@@ -214,7 +214,7 @@
     gap: 8px;
     flex: none;
     justify-content: center;
-    width: 96px;
+    width: 112px;
     height: 40px;
     padding: 0 4px 0 0;
     border-color: transparent;
@@ -225,6 +225,9 @@
   }
   #play:enabled:hover { background: #000; }
   #play .glyph { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
+  #play-progress:empty, #play:has(#play-progress:not(:empty)) .glyph,
+  #play:has(#play-progress:not(:empty)) #play-label { display: none; }
+  #play-progress { font-size: 13px; }
   #play svg { display: block; fill: currentColor; }
   #play .wave { display: none; }
   .playing #play svg { display: none; }
@@ -321,8 +324,7 @@
     box-shadow: 0 6px 20px rgba(34, 38, 45, .14);
     font-size: 13px;
   }
-  #quick label { flex-basis: 100%; max-height: 3em; overflow: auto; overflow-wrap: anywhere; color: var(--ink-2); }
-  #quick strong { color: var(--ink); }
+  #quick #term { flex-basis: 100%; }
   #quick input { flex: 1 0 120px; }
 
   /* 全体よみかえ辞書 */
@@ -416,7 +418,7 @@
   #done-folder { display: block; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
   .done-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
   #copy { min-width: 9em; }
-  #warning-text { flex: 1; min-width: 0; padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #warning-text { flex: 1 1 12em; min-width: 0; padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   #warning-close { flex: none; height: 32px; border-color: currentColor; font-size: 12px; font-weight: 600; }
   #warning-close:enabled:hover { background: rgba(154, 58, 20, .1); }
   @media (min-width: 781px) {
@@ -506,9 +508,35 @@
   .steps li::before { content: counter(step); margin-right: 8px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
   .empty .dict { margin-top: 56px; padding: 24px 0 0; border: 0; border-top: 1px solid var(--line-strong); }
   .empty #rules { max-height: none; }
+  #launch { display: none; }
+  .nolaunch body { display: grid; min-height: 100dvh; place-items: center; background: var(--sunken); }
+  .nolaunch .boot, .nolaunch .app { display: none; }
+  .nolaunch #launch {
+    display: block; width: min(30em, 90%); padding: 28px; border: 1px solid var(--line);
+    background: var(--paper); border-radius: 8px; line-height: 1.9; text-align: center;
+  }
+  .edit-note, #note-hint { color: var(--ink-2); font-size: 13px; }
+  #note-hint { padding-bottom: 8px; }
+  #undo { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; font-size: 13px; }
+  #undo button { flex: none; color: var(--accent); }
+  #warning { flex-wrap: wrap; min-height: 64px; }
+  #warning-reload { min-width: 14em; }
+  @media (min-width: 781px) {
+    #spec { min-width: 12em; text-align: right; }
+    #reload, #open { min-width: 14em; }
+  }
+  @media (max-width: 780px) {
+    .top-actions { max-width: 100%; }
+  }
+
+  #choose, .top-actions button { white-space: normal; }
+  #export { min-width: 16em; font-variant-numeric: tabular-nums; }
 </style>
 <script>
 const token=location.hash.slice(1)
+const launched=location.protocol!=='file:'&&/^[0-9A-F]{64}$/.test(token)
+if(!launched)document.documentElement.classList.add('nolaunch')
+let busyLabel, undo
 let state, selected=0, editing=-1, pending=false, speed, sound, exported
 const measured=new Map()
 const shifts=[]
@@ -516,6 +544,7 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
 </script>
 </head>
 <body class="empty">
+<p id="launch">フォルダ内の『動画をつくる』（動画をつくる.cmd）をダブルクリックして起動してください</p>
 <div class="boot"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>準備しています…</div>
 <div class="app">
   <header class="topbar">
@@ -545,7 +574,7 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
           <div class="audition">
             <div id="number"></div>
             <div class="play-bar">
-              <button id="play"><span class="glyph" aria-hidden="true"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 .6v10.8a.6.6 0 0 0 .9.5l8.6-5.4a.6.6 0 0 0 0-1L1.9.1a.6.6 0 0 0-.9.5z"/></svg><span class="wave"><i></i><i></i><i></i><i></i></span></span><span id="play-label">試聴</span></button>
+              <button id="play"><span class="glyph" aria-hidden="true"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 .6v10.8a.6.6 0 0 0 .9.5l8.6-5.4a.6.6 0 0 0 0-1L1.9.1a.6.6 0 0 0-.9.5z"/></svg><span class="wave"><i></i><i></i><i></i><i></i></span></span><span id="play-label">試聴</span><span id="play-progress"></span></button>
               <input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置" disabled>
               <span id="time"></span>
               <audio id="player" hidden></audio>
@@ -556,12 +585,15 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
         <section class="script">
           <div class="script-head">
             <h2>ノート</h2>
+            <span class="edit-note">文章・空行の修正は PowerPoint のノート欄で保存 → 再読込</span>
             <span class="tip">読みが気になる語は、ドラッグで選ぶとその場で直せます</span>
             <span id="hits"></span>
           </div>
-          <div id="note"></div>
+          <p id="note-hint" role="status" hidden>ここでは文章を直接編集できません。PowerPoint 下部の『ノート』欄で修正して上書き保存すると、すぐに再読込できます</p>
+          <div id="note" tabindex="0"></div>
           <form id="quick" hidden>
-            <label for="pronounce">「<strong id="term"></strong>」の読み</label>
+            <input id="term" aria-label="選択した単語" required pattern=".*\S.*">
+            <label for="pronounce">読み</label>
             <input id="pronounce" required pattern=".*\S.*" placeholder="読み方を入力">
             <button class="btn-tonal">全スライドに登録</button>
             <button type="button" id="dismiss">取消</button>
@@ -576,6 +608,7 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
           <button class="btn-tonal" id="save">追加</button>
           <button type="button" id="cancel" hidden>取消</button>
         </form>
+        <div id="undo" role="status" hidden><span id="deleted"></span><button id="restore">元に戻す</button></div>
         <div id="rules"></div>
       </section>
     </main>
@@ -585,7 +618,7 @@ new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentI
     <div class="done-text"><strong id="done-name"></strong><span id="done-folder"></span></div>
     <div class="done-actions"><button type="button" class="btn-tonal" id="reveal">フォルダを開く</button><button type="button" id="copy">場所をコピー</button><button type="button" id="done-close">閉じる</button></div>
   </div>
-  <div role="alert" class="notice" id="warning" hidden><span id="warning-text"></span><button type="button" id="warning-close" aria-label="知らせを閉じる">閉じる</button></div>
+  <div role="alert" class="notice" id="warning" hidden><span id="warning-text"></span><button type="button" id="warning-reload" hidden>今すぐ再読込</button><button type="button" id="warning-close" aria-label="知らせを閉じる">閉じる</button></div>
   <footer class="dock">
     <div class="speed-group">話速<div class="seg"></div></div>
     <div class="state"><span class="wave busy-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div role="status" id="status"></div></div>
@@ -618,6 +651,7 @@ function notify(text,warn=false){
   $('status').textContent=$('status').title=text
   $('status').classList.toggle('warn',warn)
   $('hint').textContent=warn?'':text
+  $('warning-reload').hidden=!state?.changed
   $('warning').hidden=!warn
   $('warning-text').textContent=warn?text:''
   if(warn)$('done').hidden=true
@@ -711,6 +745,7 @@ $('warning-close').onclick=()=>{
   $('status').classList.remove('warn')
 }
 function select(i){
+  $('note-hint').hidden=true
   dismiss()
   if(i!==selected||!state.slides.length)$('note').scrollTop=0
   selected=i
@@ -775,7 +810,10 @@ function edit(i){
   $('cancel').hidden=i<0
   for(const [j,line] of [...$('rules').children].entries())line.classList.toggle('editing',i===j)
 }
+$('restore').onclick=()=>action('dict',{rules:undo.rules})
 function dictionary(){
+  $('undo').hidden=!undo
+  $('deleted').textContent=undo?undo.word+' を削除しました':''
   $('rules').replaceChildren()
   if(!state.rules.length)$('rules').append(node('p','まだ登録がありません。ノートの文字をドラッグで選ぶか、上の欄に入力すると、全スライドの読みをまとめて直せます。','none'))
   state.rules.forEach((r,i)=>{
@@ -783,11 +821,14 @@ function dictionary(){
     const pair=node('div','','pair')
     const change=node('button','編集'),remove=node('button','削除')
     change.onclick=()=>{edit(i);$('reading').focus()}
-    remove.onclick=()=>action('dict',{rules:state.rules.filter((_,j)=>j!==i)})
+    remove.onclick=()=>action('dict',{rules:state.rules.filter((_,j)=>j!==i)},null,r.word)
     pair.append(node('b',r.word),node('span',r.reading))
     line.append(pair,node('span',state.counts[i]+'箇所','count'+(state.counts[i]?'':' zero')),change,remove)
     $('rules').append(line)
   })
+}
+function allSilent(){
+  return state.slides.length>0&&state.slides.every(row=>!row.note)
 }
 async function render(next){
   const reload=next.version!==state?.version
@@ -819,17 +860,30 @@ async function render(next){
   dictionary()
   select(selected)
   timings()
-  notify(state.error||(state.changed?'資料が更新されました。再読込してください。':state.message),!!state.error||state.changed)
+  if(state.error||state.changed)notify(state.error||'資料が更新されました。',true)
+  else if(reload&&allSilent())notify('すべてのスライドで発表者ノートが空欄です。PowerPoint 下部の『ノート』欄に読み上げたい文章を入力して保存してください',true)
+  else notify(state.message)
 }
-async function action(route,body={}){
+const progress={open:'選択ウィンドウを開いています…',load:'読み込んでいます…',audio:'音声を作成中…',export:'音声準備中…'}
+async function action(route,body={},label,deletedWord){
   if(pending)return
+  if(route==='export'&&allSilent()&&!confirm('すべてのスライドにノートがないため、無音の動画が出力されます。このまま書き出しますか？'))return
   pending=true
+  const original=label?.textContent
+  busyLabel=label
+  if(label)label.textContent=progress[route]
+  const previous=deletedWord?{word:deletedWord,rules:state.rules.slice()}:null
+  if(route==='dict'){
+    undo=null
+    $('undo').hidden=true
+  }
   controls()
   resetAudio()
-  notify('処理しています…')
+  if(label!==$('warning-reload'))notify(progress[route]||'処理しています…')
   try{
     if(route==='export')$('done').hidden=true
     const next=await api(route,{...body,speed})
+    if(previous&&!next.error)undo=previous
     await render(next)
     if(!next.error&&route==='dict')edit(-1)
     if(!next.error&&route==='export'){
@@ -846,7 +900,12 @@ async function action(route,body={}){
       await $('player').play()
     }
   }catch(e){report(e)}
-  finally{pending=false;controls()}
+  finally{
+    if(label)label.textContent=original
+    busyLabel=null
+    pending=false
+    controls()
+  }
 }
 $('edit').onsubmit=e=>{
   e.preventDefault()
@@ -857,16 +916,33 @@ $('edit').onsubmit=e=>{
   action('dict',{rules})
 }
 $('cancel').onclick=()=>edit(-1)
-$('note').onmouseup=()=>{
+function hintNote(){
+  if(!pending&&state.slides.length)$('note-hint').hidden=false
+}
+$('note').onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return
+  if(e.key.length===1||['Backspace','Delete','Enter'].includes(e.key)){
+    e.preventDefault()
+    hintNote()
+  }
+}
+function trimWord(text){
+  return text.replace(/^[\s•\-、。，．,「」『』（）()【】\[\]｢｣・]+/,'')
+             .replace(/[\s•\-、。，．,.「」『』（）()【】\[\]｢｣・]+$/,'')
+}
+$('note').onmouseup=e=>{
+  if(pending||e.button!==0)return
   const selection=getSelection()
-  if(pending||$('note').classList.contains('silent')||!$('note').contains(selection.focusNode)||!selection.rangeCount||selection.isCollapsed||!$('note').contains(selection.anchorNode))return
+  if(selection.isCollapsed){hintNote();return}
+  if($('note').classList.contains('silent')||!$('note').contains(selection.focusNode)||!$('note').contains(selection.anchorNode))return
+  $('note-hint').hidden=true
   const range=selection.getRangeAt(0).cloneContents()
   range.querySelectorAll('rt,.pause-pill').forEach(e=>e.remove())
-  const word=range.textContent.trim()
+  const word=trimWord(range.textContent)
   if(!word||word.includes('\n'))return
   const quick=$('quick'),card=quick.parentElement.getBoundingClientRect()
   const anchor=selection.getRangeAt(0).getBoundingClientRect()
-  $('term').textContent=word
+  $('term').value=word
   $('pronounce').value=state.rules.find(r=>r.word===word)?.reading||''
   quick.hidden=false
   quick.style.left=Math.max(8,Math.min(anchor.left-card.left,card.width-quick.offsetWidth-10))+'px'
@@ -905,17 +981,16 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('pointerdown',e=>{if(!$('quick').hidden&&!$('quick').contains(e.target))dismiss()})
 $('quick').onsubmit=e=>{
   e.preventDefault()
-  const word=$('term').textContent, rules=state.rules.slice()
+  const word=$('term').value.trim(), rules=state.rules.slice()
   const i=rules.findIndex(r=>r.word===word)
   rules[i<0?rules.length:i]={word,reading:$('pronounce').value.trim()}
   action('dict',{rules})
 }
-$('choose').onclick=()=>action('open')
-$('open').onclick=()=>action('open')
-$('reload').onclick=()=>action('load')
+$('choose').onclick=$('open').onclick=e=>action('open',{},e.currentTarget)
+$('warning-reload').onclick=$('reload').onclick=e=>action('load',{},e.currentTarget)
 $('play').onclick=()=>{
   const p=$('player')
-  if(!sound)action('audio',{id:state.slides[selected].id})
+  if(!sound)action('audio',{id:state.slides[selected].id},$('play-progress'))
   else if(p.paused)p.play()
   else p.pause()
 }
@@ -935,7 +1010,7 @@ function follow(){
   paint()
   if(document.body.classList.contains('playing'))requestAnimationFrame(follow)
 }
-$('export').onclick=()=>action('export')
+$('export').onclick=e=>action('export',{},e.currentTarget)
 for(const type of ['playing','pause','ended','emptied'])
   $('player').addEventListener(type,()=>{
     document.body.classList.toggle('playing',type==='playing')
@@ -965,18 +1040,23 @@ async function poll(){
       setSpeed(next.speed)
       await render(next)
       document.body.classList.add('ready')
-    }else if(next.busy||next.changed&&!state.changed){
-      notify(next.message,next.changed)
-      if(next.changed){state.changed=true;controls()}
+    }else if(pending){
+      if(busyLabel&&next.busy&&next.message&&busyLabel.textContent!==next.message){busyLabel.textContent=next.message;if(busyLabel===$('open')||busyLabel===$('choose'))notify(next.message)}
+    }else if(next.changed&&!state.changed){
+      state.changed=true
+      controls()
+      notify('資料が更新されました。',true)
     }
   }catch(e){report(e);document.body.classList.add('ready')}
   finally{setTimeout(poll,pending?250:800)}
 }
-window.addEventListener('pagehide',event=>{
-  if(!event.persisted)fetch('/api/close',{method:'POST',headers:{'X-Token':token},keepalive:true}).catch(()=>{})
-})
-setInterval(()=>api('heartbeat',{}).catch(e=>report(e)),3000)
-poll()
+if(launched){
+  window.addEventListener('pagehide',event=>{
+    if(!event.persisted)fetch('/api/close',{method:'POST',headers:{'X-Token':token},keepalive:true}).catch(()=>{})
+  })
+  setInterval(()=>api('heartbeat',{}).catch(e=>report(e)),3000)
+  poll()
+}
 </script>
 </body>
 </html>
