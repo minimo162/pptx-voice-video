@@ -261,7 +261,9 @@ try {
 
     $wasRunning = [bool](Get-Process -Name POWERPNT -ErrorAction SilentlyContinue)
     $powerPoint = New-Object -ComObject PowerPoint.Application
-    $presentation = $powerPoint.Presentations.Open($work, 0, 0, 0)
+    if (!$powerPoint.Visible) { $powerPoint.Visible = -1 }
+    $presentation = $powerPoint.Presentations.Open($work, 0, 0, -1)
+    if ($presentation.Windows.Count -ge 1) { $presentation.Windows.Item(1).WindowState = 2 }
     $firstVisible = $true
     foreach ($slide in $presentation.Slides) {
         if ($slide.SlideShowTransition.Hidden) { continue }
