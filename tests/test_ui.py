@@ -226,6 +226,183 @@ class Screen(unittest.TestCase):
         self.held.pop('/api/export').fulfill(json=self.state)
         expect(self.get('#done')).to_be_visible()
 
+    def drag_wind(self):
+        note = self.get('#note')
+        note.scroll_into_view_if_needed()
+        left, right, y = note.evaluate("""note => {
+            const text = note.querySelector('ruby')?.firstChild || note.firstChild
+            const i = text.data.indexOf('風')
+            const range = document.createRange()
+            range.setStart(text, i)
+            range.setEnd(text, i+1)
+            const box = range.getBoundingClientRect()
+            return [box.left+1, box.right-1, box.top+box.height/2]
+        }""")
+        mouse = self.page.mouse
+        mouse.move(left, y)
+        mouse.down()
+        mouse.move(right, y, steps=6)
+        mouse.up()
+        self.assertTrue(self.get('#quick').is_visible())
+        self.assertEqual(self.get('#term').input_value(), '風')
+
+    def test_preview_rule_impact(self):
+        notes = ['春の風', '和風のデザイン', '風邪対策']
+        for texts, words, candidate, hits, slides in [
+            (notes, [], '風', 3, [1, 2, 3]),
+            (notes, ['春の風'], '風', 2, [2, 3]),
+            (['東京都と東京', '東京都'], ['東京', '東京都'], '東京', 1, [1]),
+            (['ABCD', 'ab', 'ABAB'], ['BCD'], 'AB', 3, [1, 3]),
+            (['AAA'], [], 'AA', 1, [1]),
+        ]:
+            with self.subTest(candidate=candidate, words=words):
+                self.page.goto('about:blank')
+                self.start(texts, [dict(word=w, reading='よみ') for w in words])
+                expect(self.get('#note')).to_have_text(texts[0])
+                before = self.page.evaluate('state')
+                result = self.page.evaluate('word => previewRuleImpact(word)', candidate)
+                self.assertEqual(result, dict(totalHits=hits, slideCount=len(slides), slides=slides))
+                self.assertEqual(self.page.evaluate('state'), before)
+
+    def test_quick_impact_registered_phrase(self):
+        phrase = dict(word='春の風', reading='はるのかぜ')
+        self.start(['春の風', '和風のデザイン', '風邪対策'], [phrase])
+        self.state['slides'][0]['yomi'] = dict(text=phrase['reading'], hits=1,
+                                               pieces=[dict(text='春の風', reading=phrase['reading'])])
+        self.state['counts'] = [1]
+        self.page.evaluate('next => render(next)', self.state)
+        self.drag_wind()
+        self.assertIn('全 2箇所（スライド 2, 3）に効きます', self.get('#quick').inner_text())
+
+    def test_quick_impact_local_repetition(self):
+        self.start(['春の風と風', '夏'])
+        self.drag_wind()
+        impact = self.get('#term-impact')
+        self.assertIn('このスライドの 2箇所に効きます', impact.inner_text())
+        self.assertIn('読み分けたいときは前後の文字ごと選びます', impact.inner_text())
+        self.get('#term').fill('雪')
+        self.assertEqual(impact.inner_text().strip(), '')
+
+    def test_quick_impact_many_slides(self):
+        self.start(['春の風'] * 5)
+        self.drag_wind()
+        impact = self.get('#term-impact')
+        self.assertTrue(impact.is_visible())
+        self.assertIn('全 5箇所（スライド 1, 2 ほか計5枚）に効きます', impact.inner_text())
+        self.get('#term').fill('春の風')
+        self.assertEqual(impact.inner_text().strip(), '全 5箇所（スライド 1, 2 ほか計5枚）に効きます')
+
+    def test_word_impact(self):
+        self.start([])
+        word = self.get('#word')
+        impact = self.get('#word-impact')
+        word.fill('風')
+        self.assertEqual(impact.text_content().strip(), '')
+        self.state = deck(['春の風と風', '和風'])
+        self.page.evaluate('next => render(next)', self.state)
+        self.assertEqual(impact.inner_text(), 'この資料で 3箇所（スライド 1, 2）に該当')
+        word.fill('春の風')
+        self.get('#reading').fill('はるのかぜ')
+        self.press(self.get('#save'), 'dict')
+        expect(word).to_have_value('')
+        self.assertEqual(impact.text_content().strip(), '')
+        word.fill('風')
+        self.assertEqual(impact.inner_text(), 'この資料で 2箇所（スライド 1, 2）に該当')
+        self.get('#rules').get_by_role('button', name='編集').click()
+        self.assertEqual(impact.inner_text(), 'この資料で 1箇所（スライド 1）に該当')
+        self.get('#cancel').click()
+        self.assertEqual(impact.text_content().strip(), '')
+
+    def assert_contrast(self, locator):
+        self.assertTrue(locator.is_visible())
+        ratio = locator.evaluate(r"""el => {
+            const rgb = value => value.match(/[\d.]+/g).map(Number)
+            const luminance = color => {
+                const [r,g,b] = color.map(v => v/255).map(v =>
+                    v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4)
+                return .2126*r + .7152*g + .0722*b
+            }
+            let bg = [255,255,255]
+            const ancestors = []
+            for(let node=el; node; node=node.parentElement) ancestors.unshift(node)
+            const blend = ([r,g,b,a=1]) => [r,g,b].map((v,i) => a*v+(1-a)*bg[i])
+            for(const node of ancestors) bg = blend(rgb(getComputedStyle(node).backgroundColor))
+            const fg = blend(rgb(getComputedStyle(el).color))
+            const a = luminance(fg), b = luminance(bg)
+            return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+        }""")
+        self.assertGreaterEqual(ratio, 4.5)
+        return ratio
+
+    def test_impact_display(self):
+        warning = '読み分けたいときは前後の文字ごと選びます'
+        summary = '全 3箇所（スライド 1, 2, 3）に効きます'
+        for width in (375, 480, 780, 781, 959, 960, 1024, 1280, 1920):
+            with self.subTest(width=width):
+                self.page.goto('about:blank')
+                self.page.set_viewport_size(dict(width=width, height=900))
+                self.start(['春の風', '和風のデザイン', '風邪対策'])
+                expect(self.get('#note')).to_have_text('春の風')
+                self.get('#note').scroll_into_view_if_needed()
+                self.page.evaluate("""async () => {
+                    await document.fonts.ready
+                    window.painted = () => new Promise(resolve =>
+                        requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+                    await painted()
+                    if(!PerformanceObserver.supportedEntryTypes.includes('layout-shift'))
+                        throw Error('layout-shift unsupported')
+                    window.shifts = []
+                    window.observer = new PerformanceObserver(list => shifts.push(...list.getEntries()))
+                    observer.observe({type:'layout-shift'})
+                }""")
+                self.drag_wind()
+                quick = self.get('#quick')
+                self.assertIn(summary, quick.inner_text())
+                if width <= 780:
+                    box = quick.bounding_box()
+                    self.assertLessEqual(box['y'] + box['height'], self.get('.dict').bounding_box()['y'])
+                self.assertIn(warning, quick.inner_text())
+                hint = quick.get_by_text(warning, exact=True)
+                self.assertTrue(hint.evaluate("""el => {
+                    const probe = document.createElement('span')
+                    probe.style.color = 'var(--warn)'
+                    el.append(probe)
+                    const same = getComputedStyle(el).color === getComputedStyle(probe).color
+                    probe.remove()
+                    return same
+                }"""))
+                ratios = [self.assert_contrast(quick.get_by_text(summary, exact=True)),
+                          self.assert_contrast(hint)]
+                term = self.get('#term')
+                impact = self.get('#term-impact')
+                for value, expected in [('春の風', 'このスライドの 1箇所に効きます'),
+                                        ('春', 'このスライドの 1箇所に効きます'),
+                                        ('', '')]:
+                    term.fill(value)
+                    self.assertEqual(impact.inner_text().strip(), expected)
+                    self.page.evaluate('painted()')
+                term.fill('風邪')
+                self.assertIn(warning, impact.inner_text())
+                self.page.evaluate('painted()')
+                self.page.keyboard.press('Escape')
+                self.page.evaluate('painted()')
+                manual = self.get('#word-impact')
+                for value, expected in [('風', 'この資料で 3箇所（スライド 1, 2, 3）に該当'),
+                                        ('雪', 'この資料での該当 0箇所（次回以降も共通適用）'),
+                                        ('', '')]:
+                    self.get('#word').fill(value)
+                    self.assertEqual(manual.inner_text().strip(), expected)
+                    if expected:
+                        ratios.append(self.assert_contrast(manual))
+                    self.page.evaluate('painted()')
+                shift = self.page.evaluate("""() => {
+                    shifts.push(...observer.takeRecords())
+                    observer.disconnect()
+                    return shifts.reduce((sum, entry) => sum+entry.value, 0)
+                }""")
+                print(f'{width}px CLS={shift:.4f} min contrast={min(ratios):.2f}')
+                self.assertEqual(shift, 0)
+
     def test_selection(self):
         cases = [(' •-「BS/PL」、', 'BS/PL'), ('（『.NET』）。', '.NET'),
                  ('【(C#)】，．', 'C#'), ('社内-用語,', '社内-用語')]
