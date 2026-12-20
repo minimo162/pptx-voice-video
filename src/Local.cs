@@ -100,7 +100,7 @@ public static class ShellReveal {
 }
 
 public sealed class AppUpdate {
-    const string Manifest="https://github.com/minimo162/vpack/releases/download/pptx-voice-video/manifest.json";
+    const string Manifest="https://github.com/minimo162/pptx-voice-video/releases/latest/download/manifest.json";
     const string Asset="PptxVoiceVideo-app.zip";
     const int MaxSize=5*1024*1024;
     static readonly string[] Files={"Invoke-PptxVoiceVideo.ps1","index.html","runtime/Local.dll","runtime/vv-tts.exe"};

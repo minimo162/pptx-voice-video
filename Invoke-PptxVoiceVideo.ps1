@@ -7,7 +7,7 @@ param(
     [switch]$Launch,
     [ValidateSet(0.9,1,1.1,1.2)][double]$SpeedScale=1
 )
-$AppVersion='0.0.6'
+$AppVersion='0.0.7'
 $RuntimeEpoch=1
 $ErrorActionPreference = 'Stop'
 

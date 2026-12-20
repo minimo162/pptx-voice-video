@@ -55,7 +55,7 @@ class Package(unittest.TestCase):
         self.assertCountEqual((folder / 'SHA256SUMS.txt').read_text('ascii').splitlines(),
                               [f'{digest}  {name}' for name, digest in hashes.items()])
         manifest = json.loads((folder / 'manifest.json').read_bytes())
-        self.assertEqual(manifest, dict(version='0.0.6', minRuntime=1, asset=asset,
+        self.assertEqual(manifest, dict(version='0.0.7', minRuntime=1, asset=asset,
                                         sha256=hashes[asset], size=(folder / asset).stat().st_size))
 
     def test_version_source_and_public_scan(self):
@@ -67,7 +67,7 @@ class Package(unittest.TestCase):
                     target.parent.mkdir(exist_ok=True, parents=True)
                     target.write_bytes(full.read(name) if not name.startswith('app/runtime/') else b'x')
             script = base / SCRIPT
-            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.6(?=['\"])", rb"\g<1>2.3.4",
+            source, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.7(?=['\"])", rb"\g<1>2.3.4",
                                     script.read_bytes())
             self.assertEqual(count, 1)
             source, count = re.subn(rb"(?m)^(\$RuntimeEpoch\s*=\s*)1\b", rb"\g<1>7", source)
@@ -88,27 +88,47 @@ class Package(unittest.TestCase):
                     self.assertNotEqual(subprocess.run(command, cwd=base, capture_output=True).returncode, 0)
                     target.write_bytes(clean)
 
-    def test_publish_whatif(self):
-        # Resolve gh locally and record calls even if the publisher catches errors.
+    def test_publish(self):
         script = r"""
         $ErrorActionPreference = 'Stop'
         function gh {
             $global:LASTEXITCODE = 0
-            if ($args[0] -eq 'api' -and $args[1] -eq 'repos/minimo162/vpack/releases/latest') {
-                return 'allin-test-public'
-            }
-            if ($args[0] -eq 'release' -and $args[1] -eq 'view') {
-                $global:LASTEXITCODE = $global:viewExit
-                return
-            }
-            $global:unexpected = $true
-            throw 'Unexpected gh invocation'
+            $global:calls += ($args -join ' ')
+            if ($args[0] -eq 'api') {return $global:latest}
+            if ($args[1] -eq 'view') {$global:LASTEXITCODE = $global:viewExit}
+            if ($args[1] -eq 'upload') {$global:LASTEXITCODE = $global:uploadExit}
         }
-        $global:unexpected = $false
-        foreach ($global:viewExit in 0,1) {
-            & ./dev/Publish-PublicUpdate.ps1 -WhatIf
-            if ($global:unexpected) {exit 1}
+        $repo = 'minimo162/pptx-voice-video'
+        $tag = 'v0.0.7'
+        $paths = ('PptxVoiceVideo-app.zip','manifest.json','SHA256SUMS.txt' |
+                  ForEach-Object {Join-Path "$PWD/dist/public-update" $_}) -join ' '
+        $view = "release view $tag --repo $repo --json tagName"
+        $upload = "release upload $tag $paths --repo $repo --clobber"
+        $check = "api repos/$repo/releases/latest --jq .tag_name"
+        $global:calls = @()
+        & ./dev/Publish-PublicUpdate.ps1 -WhatIf
+        if ($global:calls.Count) {throw 'Unexpected gh invocation'}
+        $global:latest = $tag
+        $global:uploadExit = 0
+        foreach ($global:viewExit in 1,0) {
+            $global:calls = @()
+            & ./dev/Publish-PublicUpdate.ps1
+            $expected = if ($global:viewExit) {
+                $view,"release create $tag $paths --repo $repo --latest --notes $tag",$check
+            } else {
+                $view,$upload,"release edit $tag --repo $repo --draft=false --prerelease=false --latest",$check
+            }
+            if (($global:calls -join '|') -cne ($expected -join '|')) {throw ($global:calls -join '|')}
         }
+        $global:latest = 'v0.0.6'
+        try { & ./dev/Publish-PublicUpdate.ps1; throw 'Accepted wrong latest' }
+        catch { if ($_.Exception.Message -ne 'Unexpected latest release') {throw} }
+        $global:uploadExit = 1
+        $global:calls = @()
+        try { & ./dev/Publish-PublicUpdate.ps1; throw 'Ignored upload failure' }
+        catch { if ($_.Exception.Message -ne 'Upload failed') {throw} }
+        if (($global:calls -join '|') -cne "$view|$upload") {throw 'Promoted failed upload'}
+        exit 0
         """
         subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
                        cwd=ROOT, check=True)

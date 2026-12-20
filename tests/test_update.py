@@ -38,6 +38,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         fixture = self.server.fixture
         self.server.paths.append(self.path)
+        for prefix, target in (('/releases/latest/download/', '/releases/download/v0.0.7/'),
+                               ('/releases/download/v0.0.7/', '/release/')):
+            if self.path.startswith(prefix):
+                self.send_response(302)
+                self.send_header('Location', target + self.path.removeprefix(prefix))
+                self.end_headers()
+                return
         if self.path == '/release/manifest.json':
             fixture.cache = self.headers.get('Cache-Control', '')
             fixture.requested.set()
@@ -96,14 +103,14 @@ class Update(unittest.TestCase):
             full.extractall(self.root)
         self.app = self.root/'app'
         self.manifest = self.release.copy()
-        self.assertEqual(self.manifest['version'], '0.0.6')
+        self.assertEqual(self.manifest['version'], '0.0.7')
         self.old = {}
         for name in FILES:
             target = self.app/name
             data = target.read_bytes()
             self.assertEqual(data, self.new[name])
             if name == SCRIPT:
-                data, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.6(?=['\"])",
+                data, count = re.subn(rb"(?m)^(\$AppVersion\s*=\s*['\"])0\.0\.7(?=['\"])",
                                       rb"\g<1>0.0.2", data)
                 self.assertEqual(count, 1)
             else:
@@ -152,8 +159,8 @@ class Update(unittest.TestCase):
         self.assertEqual(list(self.app.glob('_update_*')), [])
         self.assertEqual(list(self.root.glob('pptx_vv_*')), [])
 
-    def launch(self, compatible=True):
-        url = f'http://127.0.0.1:{self.origin.server_port}/release/manifest.json'
+    def launch(self, compatible=True, prefix='/release/'):
+        url = f'http://127.0.0.1:{self.origin.server_port}{prefix}manifest.json'
         env = dict(os.environ, PPTX_VV_UPDATE_URL=url, TEMP=str(self.root), TMP=str(self.root))
         self.before = worker_pids()
         self.address = None
@@ -177,7 +184,10 @@ class Update(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertIn('no-cache', self.cache.lower())
-        self.assertEqual(self.origin.paths, ['/release/manifest.json'])
+        expected = ['/release/manifest.json']
+        if prefix != '/release/':
+            expected[:0] = [prefix + 'manifest.json', '/releases/download/v0.0.7/manifest.json']
+        self.assertEqual(self.origin.paths, expected)
         if compatible is None:
             self.assertNotIn('update', state)
             self.check_files(self.app, self.old)
@@ -215,9 +225,20 @@ class Update(unittest.TestCase):
                 self.resume.set()
             self.assertEqual(pending.result()[0], 200)
         self.assertEqual(self.process.wait(10), 0)
-        self.assertIn(b'UPDATED 0.0.6', self.process.stdout.read().splitlines())
+        self.assertIn(b'UPDATED 0.0.7', self.process.stdout.read().splitlines())
         self.check_files(self.app, self.new)
         self.check_files(self.app/'_backup', self.old)
+
+    def test_latest_redirects(self):
+        prefix = '/releases/latest/download/'
+        url = 'https://github.com/minimo162/pptx-voice-video' + prefix + 'manifest.json'
+        self.assertIn(url.encode('utf-16-le'), self.new['runtime/Local.dll'])
+        self.launch(prefix=prefix)
+        self.assertEqual(self.api('update')[0], 200)
+        self.assertEqual(self.process.wait(10), 0)
+        self.assertEqual(self.origin.paths[3:], [prefix + ASSET, '/releases/download/v0.0.7/' + ASSET,
+                                                '/release/' + ASSET])
+        self.check_files(self.app, self.new)
 
     def test_hash(self):
         self.manifest['sha256'] = '0'*64
